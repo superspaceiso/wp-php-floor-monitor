@@ -33,9 +33,11 @@ Set it up once, in this order:
      file. Then delete the downloaded file.
 5. **Run "Publish shared history feed"** manually (Actions tab) and check it
    succeeds. It now runs as the app.
-6. **Import `monitor-data.json`**, replacing `"actor_id": 0` with the App ID
-   first (or import it, then pick the app under Bypass list and remove the
-   placeholder).
+6. **Import `monitor-data.json`**. It imports disabled and with an empty
+   bypass list, because GitHub only accepts an app that is already installed
+   on the repository and the file can't know its ID. In the imported ruleset:
+   - Bypass list → **Add bypass** → pick the feed app → mode **Always allow**.
+   - Enforcement status → **Active** → Save.
 7. Run the workflow once more to confirm the app can still write to
    `monitor-data`.
 
