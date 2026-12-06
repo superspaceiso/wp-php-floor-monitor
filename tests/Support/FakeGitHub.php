@@ -37,6 +37,7 @@ final class FakeGitHub extends GitHub
         parent::__construct('acme/plugin', $dryRun);
     }
 
+
     public function closeIssue(int $number, string $reason, string $closedAt): void
     {
         $this->issues[$number]['state'] = 'closed';
@@ -47,6 +48,7 @@ final class FakeGitHub extends GitHub
     protected function call(string $method, string $path, ?array $payload): array
     {
         $this->calls[] = "{$method} {$path}";
+        $payload ??= [];
         $repo = 'repos/acme/plugin/';
         if ($path === 'graphql') {
             return ['data' => []];
@@ -57,7 +59,7 @@ final class FakeGitHub extends GitHub
 
         if ($method === 'GET' && $route === 'issues') {
             $label = $q['labels'] ?? '';
-            return array_values(array_filter($this->issues, fn ($i) => $i['state'] === 'open' && in_array($label, $i['labels'], true)));
+            return array_values(array_filter($this->issues, fn(array $i): bool => $i['state'] === 'open' && in_array($label, $i['labels'], true)));
         }
         if ($method === 'POST' && $route === 'issues') {
             $n = $this->nextIssue++;
@@ -81,10 +83,10 @@ final class FakeGitHub extends GitHub
         }
         if (preg_match('#^labels(?:/(.+))?$#', $route, $m)) {
             if ($method === 'GET') {
-                if (!isset($this->labels[rawurldecode($m[1])])) {
+                if (!isset($this->labels[rawurldecode($m[1] ?? '')])) {
                     throw new GitHubException('HTTP 404', 404);
                 }
-                return ['name' => $m[1]];
+                return ['name' => $m[1] ?? ''];
             }
             $this->labels[$payload['name']] = true;
             return [];
@@ -93,7 +95,8 @@ final class FakeGitHub extends GitHub
             return [['title' => 'Next major', 'number' => 3]];
         }
         if ($method === 'GET' && preg_match('#^contents/(.+)$#', $route, $m)) {
-            $content = $this->branches[$q['ref'] ?? ''][$m[1]] ?? null;
+            $ref = is_string($q['ref'] ?? null) ? $q['ref'] : '';
+            $content = $this->branches[$ref][$m[1]] ?? null;
             if ($content === null) {
                 throw new GitHubException('HTTP 404', 404);
             }

@@ -17,33 +17,33 @@ final class UsageTest extends TestCase
     {
         $dist = Usage::validateStats(json_decode((string) file_get_contents(self::FIXTURES . 'stats-php.json'), true));
         // 5.6 + 7.0 + 7.1 + 7.2 + 7.3 + 7.4 = 8.6 of 100
-        self::assertEqualsWithDelta(8.6, Usage::shareAtOrBelow($dist, '7.4'), 0.0001);
+        $this->assertEqualsWithDelta(8.6, Usage::shareAtOrBelow($dist, '7.4'), 0.0001);
     }
 
     public function testShareIsNormalisedWhenTotalsArentOneHundred(): void
     {
         $dist = ['7.4' => 5.0, '8.0' => 90.0]; // total 95
-        self::assertEqualsWithDelta(5 / 95 * 100, Usage::shareAtOrBelow($dist, '7.4'), 0.0001);
+        $this->assertEqualsWithDelta(5 / 95 * 100, Usage::shareAtOrBelow($dist, '7.4'), 0.0001);
     }
 
     public function testVersionsCompareNumericallyNotAsStrings(): void
     {
         $dist = ['7.9' => 10.0, '7.10' => 10.0, '8.0' => 80.0];
         // 7.10 > 7.9, so only 7.9 is at or below 7.9.
-        self::assertEqualsWithDelta(10.0, Usage::shareAtOrBelow($dist, '7.9'), 0.0001);
-        self::assertSame(['7.9', '7.10', '8.0'], array_keys(Usage::sortDist(['8.0' => 1, '7.10' => 1, '7.9' => 1])));
+        $this->assertEqualsWithDelta(10.0, Usage::shareAtOrBelow($dist, '7.9'), 0.0001);
+        $this->assertSame(['7.9', '7.10', '8.0'], array_keys(Usage::sortDist(['8.0' => 1, '7.10' => 1, '7.9' => 1])));
     }
 
     public function testFloorMissingFromDataStillCountsOlderVersions(): void
     {
         $dist = ['7.2' => 3.0, '7.3' => 2.0, '8.0' => 95.0];
-        self::assertEqualsWithDelta(5.0, Usage::shareAtOrBelow($dist, '7.4'), 0.0001);
+        $this->assertEqualsWithDelta(5.0, Usage::shareAtOrBelow($dist, '7.4'), 0.0001);
     }
 
     public function testCeilingShare(): void
     {
         $dist = ['8.3' => 90.0, '8.4' => 7.0, '8.5' => 3.0];
-        self::assertEqualsWithDelta(10.0, Usage::shareAtOrAbove($dist, '8.4'), 0.0001);
+        $this->assertEqualsWithDelta(10.0, Usage::shareAtOrAbove($dist, '8.4'), 0.0001);
     }
 
     /** @return iterable<string, array{mixed}> */
@@ -76,7 +76,7 @@ final class UsageTest extends TestCase
                 Usage::validateStats(json_decode((string) file_get_contents(self::FIXTURES . $file), true));
                 self::fail("{$file} should be rejected");
             } catch (InvalidDataException) {
-                self::assertTrue(true);
+                $this->addToAssertionCount(1);
             }
         }
     }
@@ -84,15 +84,15 @@ final class UsageTest extends TestCase
     public function testCoreMinimumIsTheHighestAcrossOffers(): void
     {
         $data = json_decode((string) file_get_contents(self::FIXTURES . 'version-check-core-8.0.json'), true);
-        self::assertSame('8.0', Usage::coreMinimum($data));
+        $this->assertSame('8.0', Usage::coreMinimum($data));
         $data = json_decode((string) file_get_contents(self::FIXTURES . 'version-check.json'), true);
-        self::assertSame('7.2', Usage::coreMinimum($data));
+        $this->assertSame('7.2', Usage::coreMinimum($data));
     }
 
     public function testCoreMinimumMissingField(): void
     {
-        self::assertNull(Usage::coreMinimum(['offers' => [['version' => '6.9']]]));
-        self::assertNull(Usage::coreMinimum(null));
-        self::assertNull(Usage::coreMinimum(['offers' => 'x']));
+        $this->assertNull(Usage::coreMinimum(['offers' => [['version' => '6.9']]]));
+        $this->assertNull(Usage::coreMinimum(null));
+        $this->assertNull(Usage::coreMinimum(['offers' => 'x']));
     }
 }

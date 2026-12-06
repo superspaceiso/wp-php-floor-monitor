@@ -26,7 +26,7 @@ final class Usage
             if (!Version::isMinor($version)) {
                 throw new InvalidDataException('PHP stats contain a key that is not a minor version: ' . self::clip($version));
             }
-            if (!is_int($percent) && !is_float($percent) && !(is_string($percent) && is_numeric($percent))) {
+            if (!is_int($percent) && !is_float($percent) && (!is_string($percent) || !is_numeric($percent))) {
                 throw new InvalidDataException("PHP stats value for {$version} is not numeric");
             }
             $percent = (float) $percent;
@@ -107,7 +107,7 @@ final class Usage
     /** Newest version in the distribution, used to suggest the next ceiling. */
     public static function newestVersion(array $dist): ?string
     {
-        $versions = Version::sort(array_map('strval', array_keys($dist)));
+        $versions = Version::sort(array_map(strval(...), array_keys($dist)));
         return $versions === [] ? null : end($versions);
     }
 
@@ -117,7 +117,7 @@ final class Usage
      */
     public static function sortDist(array $dist): array
     {
-        uksort($dist, fn ($a, $b) => Version::compare((string) $a, (string) $b));
+        uksort($dist, fn($a, $b): int => Version::compare((string) $a, (string) $b));
         $out = [];
         foreach ($dist as $k => $v) {
             $out[(string) $k] = $v;

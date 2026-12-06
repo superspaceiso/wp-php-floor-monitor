@@ -31,11 +31,11 @@ spl_autoload_register(function (string $class): void {
     }
 });
 
-$env = fn (string $name, ?string $default = null): ?string => ($v = getenv($name)) === false || $v === '' ? $default : $v;
-$bool = fn (?string $v): bool => in_array(strtolower((string) $v), ['1', 'true', 'yes'], true);
+$env = fn(string $name, ?string $default = null): ?string => ($v = getenv($name)) === false || $v === '' ? $default : $v;
+$bool = fn(?string $v): bool => in_array(strtolower((string) $v), ['1', 'true', 'yes'], true);
 
 // WP_PHP_FLOOR_MONITOR_ROOT lets the action's own tests point at a fixture project.
-$workspace = $env('WP_PHP_FLOOR_MONITOR_ROOT', $env('GITHUB_WORKSPACE', getcwd()));
+$workspace = $env('WP_PHP_FLOOR_MONITOR_ROOT') ?? $env('GITHUB_WORKSPACE') ?? (getcwd() ?: '.');
 $actionRoot = dirname(__DIR__);
 $repo = (string) $env('GITHUB_REPOSITORY', '');
 $dryRun = $bool($env('INPUT_DRY_RUN', 'false'));
@@ -52,21 +52,21 @@ $setOutputs = function (array $outputs) use ($env, $writeFile): void {
 };
 
 try {
-    $configPath = rtrim((string) $workspace, '/') . '/' . ltrim((string) $env('INPUT_CONFIG', '.github/wp-php-floor-monitor.json'), '/');
+    $configPath = rtrim($workspace, '/') . '/' . ltrim((string) $env('INPUT_CONFIG', '.github/wp-php-floor-monitor.json'), '/');
     $config = Config::fromFile($configPath);
-    $tickets = new Tickets($config, (string) $workspace, $actionRoot);
+    $tickets = new Tickets($config, $workspace, $actionRoot);
 
     $fixtures = $env('WP_PHP_FLOOR_MONITOR_FIXTURES');
     $http = $fixtures !== null
         ? FixtureHttp::fromDirectory($fixtures, $config->historyFeedUrl())
         : new Http("wp-php-floor-monitor/1 (+https://github.com/{$repo})");
 
-    $now = new DateTimeImmutable($env('WP_PHP_FLOOR_MONITOR_NOW', 'now'), new DateTimeZone('UTC'));
+    $now = new DateTimeImmutable($env('WP_PHP_FLOOR_MONITOR_NOW') ?? 'now', new DateTimeZone('UTC'));
 
     $monitor = new Monitor(
         $config,
         $tickets,
-        new FloorSources((string) $workspace),
+        new FloorSources($workspace),
         new WordPressOrg($http),
         new GitHub($repo, $dryRun),
         $now,

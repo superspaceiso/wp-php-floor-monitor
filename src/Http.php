@@ -9,13 +9,13 @@ namespace WpPhpFloorMonitor;
  */
 class Http
 {
+    /** @param non-empty-string $userAgent */
     public function __construct(
-        private string $userAgent,
-        private int $timeout = 10,
-        private int $retries = 3,
-        private int $backoffSeconds = 2,
-    ) {
-    }
+        private readonly string $userAgent,
+        private readonly int $timeout = 10,
+        private readonly int $retries = 3,
+        private readonly int $backoffSeconds = 2,
+    ) {}
 
     /**
      * @return array{status: int, body: string, error: ?string}
@@ -60,7 +60,7 @@ class Http
             CURLOPT_HTTPHEADER => ['Accept: application/json'],
         ]);
         $body = curl_exec($ch);
-        $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        $status = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
         $error = $body === false ? (curl_error($ch) ?: 'request failed') : null;
         curl_close($ch);
         if ($error === null && ($status < 200 || $status >= 300)) {

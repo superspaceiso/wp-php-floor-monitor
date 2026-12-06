@@ -41,8 +41,8 @@ final class Template
         $unknown = array_diff(self::placeholders($text), $allowed);
         if ($unknown !== []) {
             throw new ConfigException(
-                "Unknown placeholder(s) in {$where}: " . implode(', ', array_map(fn ($p) => '{{' . $p . '}}', $unknown))
-                . '. Allowed: ' . implode(', ', array_map(fn ($p) => '{{' . $p . '}}', $allowed))
+                "Unknown placeholder(s) in {$where}: " . implode(', ', array_map(fn($p): string => '{{' . $p . '}}', $unknown))
+                . '. Allowed: ' . implode(', ', array_map(fn(string $p): string => '{{' . $p . '}}', $allowed)),
             );
         }
     }

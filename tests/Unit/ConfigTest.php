@@ -14,32 +14,34 @@ final class ConfigTest extends TestCase
     public function testDefaultsApplied(): void
     {
         $c = Config::fromArray(['floor' => '7.4']);
-        self::assertSame('7.4', $c->floor());
-        self::assertSame(5.0, $c->readyBelow());
-        self::assertSame(10.0, $c->warnBelow());
-        self::assertSame(2, $c->consecutiveWeeks());
-        self::assertSame(12, $c->snoozeWeeks());
-        self::assertSame(104, $c->historyWeeks());
-        self::assertSame(12, $c->tableWeeks());
-        self::assertSame('monitor-data', $c->dataBranch());
-        self::assertSame('shared', $c->historySource());
-        self::assertSame(['php-floor:tracking'], $c->trackingIssue()['labels']);
-        self::assertTrue($c->trackingIssue()['pin']);
-        self::assertSame([], $c->tickets());
-        self::assertNull($c->ceilingConfig());
+        $this->assertSame('7.4', $c->floor());
+        $this->assertEqualsWithDelta(5.0, $c->readyBelow(), PHP_FLOAT_EPSILON);
+        $this->assertEqualsWithDelta(10.0, $c->warnBelow(), PHP_FLOAT_EPSILON);
+        $this->assertSame(2, $c->consecutiveWeeks());
+        $this->assertSame(12, $c->snoozeWeeks());
+        $this->assertSame(104, $c->historyWeeks());
+        $this->assertSame(12, $c->tableWeeks());
+        $this->assertSame('monitor-data', $c->dataBranch());
+        $this->assertSame('shared', $c->historySource());
+        $this->assertSame(['php-floor:tracking'], $c->trackingIssue()['labels']);
+        $this->assertTrue($c->trackingIssue()['pin']);
+        $this->assertSame([], $c->tickets());
+        $this->assertNull($c->ceilingConfig());
     }
 
     public function testSpecExampleConfigLoads(): void
     {
         $c = Config::fromFile(__DIR__ . '/../fixtures/configs/multi-ticket/.github/wp-php-floor-monitor.json');
-        self::assertCount(2, $c->tickets());
-        self::assertSame('8.5', $c->ceilingConfig()['version']);
+        $this->assertCount(2, $c->tickets());
+        $ceiling = $c->ceilingConfig();
+        $this->assertNotNull($ceiling);
+        $this->assertSame('8.5', $ceiling['version']);
     }
 
     public function testFloorOptionalWithSources(): void
     {
         $c = Config::fromArray(['floor_sources' => ['composer', 'plugin_header:my-plugin.php', 'readme']]);
-        self::assertNull($c->floor());
+        $this->assertNull($c->floor());
     }
 
     /** @return iterable<string, array{array<string, mixed>, string}> */

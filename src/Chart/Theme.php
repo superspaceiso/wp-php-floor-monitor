@@ -38,9 +38,7 @@ final class Theme
         if (isset(self::SLOTS[$seriesId])) {
             return self::SLOTS[$seriesId];
         }
-        if (!isset($this->assigned[$seriesId])) {
-            $this->assigned[$seriesId] = self::SPARE[count($this->assigned) % count(self::SPARE)];
-        }
+        $this->assigned[$seriesId] ??= self::SPARE[count($this->assigned) % count(self::SPARE)];
         return $this->assigned[$seriesId];
     }
 }

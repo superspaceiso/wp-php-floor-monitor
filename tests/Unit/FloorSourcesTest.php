@@ -30,7 +30,7 @@ final class FloorSourcesTest extends TestCase
     #[DataProvider('constraints')]
     public function testLowestFromComposer(string $constraint, string $expected): void
     {
-        self::assertSame($expected, FloorSources::lowestFromComposer($constraint));
+        $this->assertSame($expected, FloorSources::lowestFromComposer($constraint));
     }
 
     public function testNoLowerBoundRejected(): void
@@ -48,9 +48,9 @@ final class FloorSourcesTest extends TestCase
             'style.css' => "/*\nTheme Name: T\nRequires PHP: 7.4\n*/\n",
         ]);
         $declared = (new FloorSources($dir))->read(['composer', 'plugin_header:my-plugin.php', 'readme', 'theme']);
-        self::assertSame(['composer.json' => '7.4', 'my-plugin.php' => '7.4', 'readme.txt' => '7.4', 'style.css' => '7.4'], $declared);
-        self::assertSame('7.4', FloorSources::agree($declared, '7.4'));
-        self::assertSame('7.4', FloorSources::agree($declared, null));
+        $this->assertSame(['composer.json' => '7.4', 'my-plugin.php' => '7.4', 'readme.txt' => '7.4', 'style.css' => '7.4'], $declared);
+        $this->assertSame('7.4', FloorSources::agree($declared, '7.4'));
+        $this->assertSame('7.4', FloorSources::agree($declared, null));
     }
 
     public function testMismatchNamesEveryFile(): void
@@ -59,9 +59,9 @@ final class FloorSourcesTest extends TestCase
             FloorSources::agree(['composer.json' => '8.0', 'readme.txt' => '7.4'], '7.4');
             self::fail('expected mismatch');
         } catch (ConfigException $e) {
-            self::assertStringContainsString('config floor declares 7.4', $e->getMessage());
-            self::assertStringContainsString('composer.json declares 8.0', $e->getMessage());
-            self::assertStringContainsString('readme.txt declares 7.4', $e->getMessage());
+            $this->assertStringContainsString('config floor declares 7.4', $e->getMessage());
+            $this->assertStringContainsString('composer.json declares 8.0', $e->getMessage());
+            $this->assertStringContainsString('readme.txt declares 7.4', $e->getMessage());
         }
     }
 

@@ -29,7 +29,6 @@ return RectorConfig::configure()
         deadCode: true,
         codeQuality: true,
         typeDeclarations: true,
-        earlyReturn: true,
         phpunitCodeQuality: true,
     )
     ->withImportNames(importShortClasses: false, removeUnusedImports: true);

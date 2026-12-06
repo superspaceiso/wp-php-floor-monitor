@@ -25,9 +25,7 @@ final class SvgRenderer
     private const CHAR_WIDTH = 6.6;   // rough average glyph width at 12px
     private const LABEL_GAP = 15;
 
-    public function __construct(private Theme $theme = new Theme())
-    {
-    }
+    public function __construct(private readonly Theme $theme = new Theme()) {}
 
     public function render(ChartData $chart): string
     {
@@ -59,9 +57,9 @@ final class SvgRenderer
         foreach ($thresholds as $t) {
             $max = max($max, $t->value);
         }
-        $yMax = self::niceMax($max * 1.1);
-        $x = fn (int $i): float => $n <= 1 ? ($plotLeft + $plotRight) / 2 : $plotLeft + ($plotRight - $plotLeft) * $i / ($n - 1);
-        $y = fn (float $v): float => $plotBottom - ($plotBottom - $plotTop) * $v / $yMax;
+        $yMax = $this->niceMax($max * 1.1);
+        $x = fn(int $i): float => $n <= 1 ? ($plotLeft + $plotRight) / 2 : $plotLeft + ($plotRight - $plotLeft) * $i / ($n - 1);
+        $y = fn(float $v): float => $plotBottom - ($plotBottom - $plotTop) * $v / $yMax;
 
         // ---- Styles ------------------------------------------------------
         $css = $this->css($series);
@@ -69,28 +67,32 @@ final class SvgRenderer
         $o = [];
         $o[] = sprintf(
             '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d" role="img" aria-labelledby="chart-title chart-desc" font-family="-apple-system, BlinkMacSystemFont, \'Segoe UI\', Helvetica, Arial, sans-serif" font-size="%d">',
-            self::WIDTH, $height, self::WIDTH, $height, self::FONT
+            self::WIDTH,
+            $height,
+            self::WIDTH,
+            $height,
+            self::FONT,
         );
-        $o[] = '<title id="chart-title">' . self::e($chart->title) . '</title>';
-        $o[] = '<desc id="chart-desc">' . self::e($chart->describe()) . '</desc>';
+        $o[] = '<title id="chart-title">' . $this->e($chart->title) . '</title>';
+        $o[] = '<desc id="chart-desc">' . $this->e($chart->describe()) . '</desc>';
         $o[] = "<style>{$css}</style>";
         $o[] = sprintf('<rect class="surface" x="0" y="0" width="%d" height="%d"/>', self::WIDTH, $height);
-        $o[] = sprintf('<text class="text title" x="%d" y="20" font-size="15" font-weight="600">%s</text>', $plotLeft, self::e($chart->title));
+        $o[] = sprintf('<text class="text title" x="%d" y="20" font-size="15" font-weight="600">%s</text>', $plotLeft, $this->e($chart->title));
 
         // Legend
         foreach ($legendRows as $r => $items) {
             $ly = self::TITLE_HEIGHT + $r * self::LEGEND_ROW + 10;
             foreach ($items as [$s, $lx]) {
-                $o[] = sprintf('<line class="s-%1$s" x1="%2$.1f" y1="%3$.1f" x2="%4$.1f" y2="%3$.1f" stroke-width="3"/>', self::cls($s->id), $lx, $ly, $lx + 18);
-                $o[] = sprintf('<text class="text" x="%.1f" y="%.1f">%s</text>', $lx + 24, $ly + 4, self::e($s->label));
+                $o[] = sprintf('<line class="s-%1$s" x1="%2$.1f" y1="%3$.1f" x2="%4$.1f" y2="%3$.1f" stroke-width="3"/>', $this->cls($s->id), $lx, $ly, $lx + 18);
+                $o[] = sprintf('<text class="text" x="%.1f" y="%.1f">%s</text>', $lx + 24, $ly + 4, $this->e($s->label));
             }
         }
 
         // Grid and y axis
-        foreach (self::ticks($yMax) as $tick) {
+        foreach ($this->ticks($yMax) as $tick) {
             $ty = $y($tick);
             $o[] = sprintf('<line class="grid" x1="%d" y1="%.1f" x2="%d" y2="%.1f"/>', $plotLeft, $ty, $plotRight, $ty);
-            $o[] = sprintf('<text class="muted" x="%d" y="%.1f" text-anchor="end">%s%s</text>', $plotLeft - 6, $ty + 4, ChartData::num($tick), self::e($chart->unit));
+            $o[] = sprintf('<text class="muted" x="%d" y="%.1f" text-anchor="end">%s%s</text>', $plotLeft - 6, $ty + 4, ChartData::num($tick), $this->e($chart->unit));
         }
 
         // X axis labels: at most ~8, always including the last.
@@ -101,7 +103,7 @@ final class SvgRenderer
                 $shown[] = $i;
             }
             foreach ($shown as $i) {
-                $o[] = sprintf('<text class="muted" x="%.1f" y="%.1f" text-anchor="middle">%s</text>', $x($i), $plotBottom + 18, self::e($chart->xLabels[$i]));
+                $o[] = sprintf('<text class="muted" x="%.1f" y="%.1f" text-anchor="middle">%s</text>', $x($i), $plotBottom + 18, $this->e($chart->xLabels[$i]));
             }
         }
 
@@ -109,7 +111,7 @@ final class SvgRenderer
         foreach ($thresholds as $t) {
             $ty = $y($t->value);
             $o[] = sprintf('<line class="ref" x1="%d" y1="%.1f" x2="%d" y2="%.1f" stroke-dasharray="6 4"/>', $plotLeft, $ty, $plotRight, $ty);
-            $o[] = sprintf('<text class="muted halo" x="%d" y="%.1f">%s (%s%s)</text>', $plotLeft + 6, $ty - 5, self::e($t->label), ChartData::num($t->value), self::e($chart->unit));
+            $o[] = sprintf('<text class="muted halo" x="%d" y="%.1f">%s (%s%s)</text>', $plotLeft + 6, $ty - 5, $this->e($t->label), ChartData::num($t->value), $this->e($chart->unit));
         }
 
         // Event markers
@@ -119,31 +121,29 @@ final class SvgRenderer
             $dash = $e->style === Event::DOTTED ? ' stroke-dasharray="2 3"' : '';
             $labelY = self::TITLE_HEIGHT + $legendHeight + 8 + $er['row'] * 16 + 12;
             $o[] = sprintf('<line class="event" x1="%.1f" y1="%.1f" x2="%.1f" y2="%d"%s/>', $ex, $labelY + 4, $ex, $plotBottom, $dash);
-            $o[] = sprintf('<text class="muted halo" x="%.1f" y="%.1f" text-anchor="%s">%s</text>', $er['x'], $labelY, $er['anchor'], self::e($e->label));
+            $o[] = sprintf('<text class="muted halo" x="%.1f" y="%.1f" text-anchor="%s">%s</text>', $er['x'], $labelY, $er['anchor'], $this->e($e->label));
         }
 
         // Lines, with gaps for missing weeks
         foreach ($series as $s) {
-            $d = '';
-            $run = [];
-            $flush = function () use (&$d, &$run, &$o, $s): void {
-                if (count($run) === 1) {
-                    $o[] = sprintf('<circle class="dot-%s" cx="%.1f" cy="%.1f" r="3"/>', self::cls($s->id), $run[0][0], $run[0][1]);
-                } elseif (count($run) > 1) {
-                    $d .= 'M' . implode('L', array_map(fn ($p) => sprintf('%.1f,%.1f', $p[0], $p[1]), $run));
-                }
-                $run = [];
-            };
+            $runs = [[]];
             foreach ($s->values as $i => $v) {
                 if ($v === null) {
-                    $flush();
+                    $runs[] = [];
                 } else {
-                    $run[] = [$x($i), $y($v)];
+                    $runs[array_key_last($runs)][] = [$x($i), $y($v)];
                 }
             }
-            $flush();
+            $d = '';
+            foreach ($runs as $run) {
+                if (count($run) === 1) {
+                    $o[] = sprintf('<circle class="dot-%s" cx="%.1f" cy="%.1f" r="3"/>', $this->cls($s->id), $run[0][0], $run[0][1]);
+                } elseif (count($run) > 1) {
+                    $d .= 'M' . implode('L', array_map(fn(array $p): string => sprintf('%.1f,%.1f', $p[0], $p[1]), $run));
+                }
+            }
             if ($d !== '') {
-                $o[] = sprintf('<path class="s-%s" d="%s" fill="none" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>', self::cls($s->id), $d);
+                $o[] = sprintf('<path class="s-%s" d="%s" fill="none" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>', $this->cls($s->id), $d);
             }
         }
 
@@ -155,11 +155,17 @@ final class SvgRenderer
                 $labels[] = ['s' => $s, 'value' => $latest['value'], 'y' => $y($latest['value']) + 4];
             }
         }
-        $labels = self::spread($labels, $plotTop + 4, $plotBottom + 4);
-        foreach ($labels as $l) {
+        usort($labels, fn(array $a, array $b): int => $a['y'] <=> $b['y']);
+        $ys = self::spread(array_column($labels, 'y'), $plotTop + 4, $plotBottom + 4);
+        foreach ($labels as $i => $l) {
             $o[] = sprintf(
                 '<text class="t-%s halo" x="%d" y="%.1f" font-weight="600">%s%s %s</text>',
-                self::cls($l['s']->id), $plotRight + 8, $l['y'], ChartData::num($l['value']), self::e($chart->unit), self::e(self::short($l['s']->label))
+                $this->cls($l['s']->id),
+                $plotRight + 8,
+                $ys[$i],
+                ChartData::num($l['value']),
+                $this->e($chart->unit),
+                $this->e($this->short($l['s']->label)),
             );
         }
 
@@ -205,7 +211,7 @@ final class SvgRenderer
         $plotRight = self::WIDTH - self::GUTTER - self::MARGIN_RIGHT;
         $occupied = []; // row => list of [from, to]
         $out = [];
-        usort($events, fn (Event $a, Event $b) => $a->index <=> $b->index);
+        usort($events, fn(Event $a, Event $b): int => $a->index <=> $b->index);
         foreach ($events as $e) {
             $ex = $n <= 1 ? ($plotLeft + $plotRight) / 2 : $plotLeft + ($plotRight - $plotLeft) * $e->index / ($n - 1);
             $w = strlen($e->label) * self::CHAR_WIDTH;
@@ -242,33 +248,30 @@ final class SvgRenderer
     }
 
     /**
-     * Push labels apart so none are closer than LABEL_GAP, staying within [$min, $max].
+     * Push label positions apart so none are closer than LABEL_GAP, staying within [$min, $max].
      *
-     * @param list<array{y: float}> $labels
-     * @return list<array{y: float}>
+     * @param list<float> $ys
+     * @return list<float> the adjusted positions, in ascending order
      */
-    public static function spread(array $labels, float $min, float $max): array
+    public static function spread(array $ys, float $min, float $max): array
     {
-        usort($labels, fn ($a, $b) => $a['y'] <=> $b['y']);
-        $count = count($labels);
+        sort($ys);
+        $count = count($ys);
         for ($i = 1; $i < $count; $i++) {
-            if ($labels[$i]['y'] - $labels[$i - 1]['y'] < self::LABEL_GAP) {
-                $labels[$i]['y'] = $labels[$i - 1]['y'] + self::LABEL_GAP;
+            if ($ys[$i] - $ys[$i - 1] < self::LABEL_GAP) {
+                $ys[$i] = $ys[$i - 1] + self::LABEL_GAP;
             }
         }
         // If pushed past the bottom, shift the stack back up.
-        if ($count > 0 && $labels[$count - 1]['y'] > $max) {
-            $labels[$count - 1]['y'] = $max;
+        if ($count > 0 && $ys[$count - 1] > $max) {
+            $ys[$count - 1] = $max;
             for ($i = $count - 2; $i >= 0; $i--) {
-                if ($labels[$i + 1]['y'] - $labels[$i]['y'] < self::LABEL_GAP) {
-                    $labels[$i]['y'] = $labels[$i + 1]['y'] - self::LABEL_GAP;
+                if ($ys[$i + 1] - $ys[$i] < self::LABEL_GAP) {
+                    $ys[$i] = $ys[$i + 1] - self::LABEL_GAP;
                 }
             }
         }
-        foreach ($labels as &$l) {
-            $l['y'] = max($min, $l['y']);
-        }
-        return $labels;
+        return array_values(array_map(fn(float $y): float => max($min, $y), $ys));
     }
 
     /** @param list<Series> $series */
@@ -287,14 +290,14 @@ final class SvgRenderer
             . ".grid{stroke:{$gridDark}}.ref{stroke:{$refDark}}.event{stroke:{$mutedDark}}.halo{stroke:{$surfaceDark}}";
         foreach ($series as $s) {
             [$c, $cd] = $this->theme->colour($s->id);
-            $k = self::cls($s->id);
+            $k = $this->cls($s->id);
             $light .= ".s-{$k}{stroke:{$c}}.t-{$k}{fill:{$c}}.dot-{$k}{fill:{$c}}";
             $dark .= ".s-{$k}{stroke:{$cd}}.t-{$k}{fill:{$cd}}.dot-{$k}{fill:{$cd}}";
         }
         return $light . "@media (prefers-color-scheme: dark){{$dark}}";
     }
 
-    private static function niceMax(float $v): float
+    private function niceMax(float $v): float
     {
         if ($v <= 10) {
             return 10;
@@ -308,7 +311,7 @@ final class SvgRenderer
     }
 
     /** @return list<float> */
-    private static function ticks(float $yMax): array
+    private function ticks(float $yMax): array
     {
         $step = $yMax <= 10 ? 2 : ($yMax <= 30 ? 5 : ($yMax <= 60 ? 10 : 20));
         $ticks = [];
@@ -319,17 +322,17 @@ final class SvgRenderer
     }
 
     /** "PHP 7.4 or older" → "7.4 or older" for the gutter. */
-    private static function short(string $label): string
+    private function short(string $label): string
     {
         return (string) preg_replace('/^PHP\s+/', '', $label);
     }
 
-    private static function cls(string $id): string
+    private function cls(string $id): string
     {
         return (string) preg_replace('/[^a-z0-9_-]/i', '-', $id);
     }
 
-    private static function e(string $s): string
+    private function e(string $s): string
     {
         return htmlspecialchars($s, ENT_XML1 | ENT_QUOTES, 'UTF-8');
     }

@@ -101,7 +101,7 @@ final class Tickets
      * @param array<int, array{state: string, state_reason: ?string, closed_at: ?string}> $issues
      *        current GitHub state of every issue recorded in $state->tickets
      * @param array{floor: string, ceiling: ?string, floor_state: string, ceiling_state: ?string, today: string, week: string, snooze_weeks: int, trigger: string, ceiling_trigger: ?string} $ctx
-     * @return list<array{action: string, definition?: array<string, mixed>, key?: string, issue?: int, comment?: string}>
+     * @return list<array{action: 'open', definition: array<string, mixed>, key: string}|array{action: 'comment', key: string, issue: int, comment: string}>
      */
     public function plan(RunState $state, array $issues, array $ctx): array
     {

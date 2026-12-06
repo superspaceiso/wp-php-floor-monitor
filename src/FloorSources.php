@@ -14,9 +14,7 @@ final class FloorSources
     /** WordPress reads plugin and theme headers from the first 8 KB of a file. */
     private const HEADER_BYTES = 8192;
 
-    public function __construct(private string $root)
-    {
-    }
+    public function __construct(private readonly string $root) {}
 
     /**
      * @param list<string> $sources

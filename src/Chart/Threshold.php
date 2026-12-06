@@ -10,6 +10,5 @@ final class Threshold
     public function __construct(
         public readonly float $value,
         public readonly string $label,
-    ) {
-    }
+    ) {}
 }

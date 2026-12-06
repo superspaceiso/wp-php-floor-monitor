@@ -12,9 +12,7 @@ final class WordPressOrg
     public const STATS_URL = 'https://api.wordpress.org/stats/php/1.0/';
     public const CORE_URL = 'https://api.wordpress.org/core/version-check/1.7/';
 
-    public function __construct(private Http $http)
-    {
-    }
+    public function __construct(private readonly Http $http) {}
 
     /**
      * @return array{dist: ?array<string, float>, raw: string, error: ?string}

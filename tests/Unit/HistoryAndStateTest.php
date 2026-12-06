@@ -22,10 +22,10 @@ final class HistoryAndStateTest extends TestCase
         $s->keepaliveOk = '2026-12-07';
         $body = "Some text\n" . $s->toComment() . "\n";
         $back = RunState::fromIssueBody($body);
-        self::assertFalse($back->rebuilt);
-        self::assertSame(json_encode($s->toArray()), json_encode($back->toArray()));
-        self::assertSame(2, $back->consecutive);
-        self::assertSame(12, $back->tickets['drop-php@7.4']['issue']);
+        $this->assertFalse($back->rebuilt);
+        $this->assertSame(json_encode($s->toArray()), json_encode($back->toArray()));
+        $this->assertSame(2, $back->consecutive);
+        $this->assertSame(12, $back->tickets['drop-php@7.4']['issue']);
     }
 
     public function testStateCommentCantBeClosedEarly(): void
@@ -34,15 +34,15 @@ final class HistoryAndStateTest extends TestCase
         $s->floor = '7.4';
         $s->tickets['x@7.4'] = ['issue' => 1, 'note' => 'a --> b'];
         $comment = $s->toComment();
-        self::assertSame(1, substr_count($comment, '-->'));
-        self::assertSame('a --> b', RunState::fromIssueBody($comment)->tickets['x@7.4']['note']);
+        $this->assertSame(1, substr_count($comment, '-->'));
+        $this->assertSame('a --> b', RunState::fromIssueBody($comment)->tickets['x@7.4']['note']);
     }
 
     public function testCorruptBlockRebuilt(): void
     {
-        self::assertTrue(RunState::fromIssueBody('<!-- wp-php-floor-monitor-state {not json} -->')->rebuilt);
-        self::assertTrue(RunState::fromIssueBody('no block')->rebuilt);
-        self::assertFalse(RunState::fromIssueBody(null)->rebuilt);
+        $this->assertTrue(RunState::fromIssueBody('<!-- wp-php-floor-monitor-state {not json} -->')->rebuilt);
+        $this->assertTrue(RunState::fromIssueBody('no block')->rebuilt);
+        $this->assertFalse(RunState::fromIssueBody(null)->rebuilt);
     }
 
     public function testHistoryRoundTripAndTrim(): void
@@ -55,8 +55,8 @@ final class HistoryAndStateTest extends TestCase
         $h->upsert('2026-02-02', '7.4', '7.2', null, 'x', 'test');
         $h->trim(12);
         $back = History::fromJson($h->toJson());
-        self::assertCount(12, $back->entries());
-        self::assertSame($h->entries(), $back->entries());
+        $this->assertCount(12, $back->entries());
+        $this->assertSame($h->entries(), $back->entries());
     }
 
     public function testRerunWithNoDataKeepsEarlierValidReading(): void
@@ -64,7 +64,9 @@ final class HistoryAndStateTest extends TestCase
         $h = History::empty();
         $h->upsert('2026-12-07', '7.4', '7.2', ['7.4' => 5.0, '8.0' => 95.0], 'a', 's');
         $h->upsert('2026-12-07', '7.4', null, null, 'b', 's');
-        self::assertNotNull($h->find('2026-12-07')['dist']);
+        $entry = $h->find('2026-12-07');
+        $this->assertNotNull($entry);
+        $this->assertNotNull($entry['dist']);
     }
 
     public function testTableCappedAndNewestFirst(): void
@@ -75,8 +77,8 @@ final class HistoryAndStateTest extends TestCase
         }
         $table = $h->table(12, '7.4');
         $lines = explode("\n", trim($table));
-        self::assertCount(14, $lines); // header + divider + 12
-        self::assertStringStartsWith('| 2026-04-13 | 5.0% | 7.2 | Approaching |', $lines[2]);
+        $this->assertCount(14, $lines); // header + divider + 12
+        $this->assertStringStartsWith('| 2026-04-13 | 5.0% | 7.2 | Approaching |', $lines[2]);
     }
 
     public function testChangingFloorRecalculatesEveryPastWeek(): void
@@ -84,9 +86,9 @@ final class HistoryAndStateTest extends TestCase
         $h = History::empty();
         $h->upsert('2026-12-07', '7.4', '7.2', ['7.4' => 5.0, '8.0' => 10.0, '8.1' => 85.0], 'x', 's');
         $e = $h->entries()[0];
-        self::assertEqualsWithDelta(5.0, Usage::shareAtOrBelow($e['dist'], '7.4'), 0.001);
-        self::assertEqualsWithDelta(15.0, Usage::shareAtOrBelow($e['dist'], '8.0'), 0.001);
-        self::assertStringContainsString('| 2026-12-07 | 15.0% |', $h->table(12, '8.0'));
+        $this->assertEqualsWithDelta(5.0, Usage::shareAtOrBelow($e['dist'], '7.4'), 0.001);
+        $this->assertEqualsWithDelta(15.0, Usage::shareAtOrBelow($e['dist'], '8.0'), 0.001);
+        $this->assertStringContainsString('| 2026-12-07 | 15.0% |', $h->table(12, '8.0'));
     }
 
     public function testMergeFeedKeepsProjectFloors(): void
@@ -97,23 +99,23 @@ final class HistoryAndStateTest extends TestCase
         $local = History::empty();
         $local->upsert('2026-12-07', '7.4', '7.2', null, 'x', 'local', 'invalid');
         $merged = History::mergeFeed($feed, $local);
-        self::assertNull($merged->entries()[0]['floor']);
-        self::assertSame('7.4', $merged->entries()[1]['floor']);
-        self::assertNotNull($merged->entries()[1]['dist']);
+        $this->assertNull($merged->entries()[0]['floor']);
+        $this->assertSame('7.4', $merged->entries()[1]['floor']);
+        $this->assertNotNull($merged->entries()[1]['dist']);
     }
 
     public function testMalformedHistoryEntriesDropped(): void
     {
         $h = History::fromJson('[{"week":"bad"},{"week":"2026-12-07","dist":{"x":1}},{"nope":1}]');
-        self::assertCount(1, $h->entries());
-        self::assertNull($h->entries()[0]['dist']);
+        $this->assertCount(1, $h->entries());
+        $this->assertNull($h->entries()[0]['dist']);
     }
 
     public function testWeekKeyIsIsoMonday(): void
     {
-        self::assertSame('2026-12-07', Week::key(new \DateTimeImmutable('2026-12-13T23:59:00Z')));
-        self::assertSame('2026-12-07', Week::key(new \DateTimeImmutable('2026-12-07T00:00:00Z')));
-        self::assertSame('2026-W50', Week::label('2026-12-07'));
-        self::assertSame('2026-12-28', Week::key(new \DateTimeImmutable('2027-01-01T12:00:00Z')));
+        $this->assertSame('2026-12-07', Week::key(new \DateTimeImmutable('2026-12-13T23:59:00Z')));
+        $this->assertSame('2026-12-07', Week::key(new \DateTimeImmutable('2026-12-07T00:00:00Z')));
+        $this->assertSame('2026-W50', Week::label('2026-12-07'));
+        $this->assertSame('2026-12-28', Week::key(new \DateTimeImmutable('2027-01-01T12:00:00Z')));
     }
 }

@@ -15,7 +15,7 @@ final class SnapshotAssert
         $path = __DIR__ . '/../snapshots/' . $name;
         if (getenv('UPDATE_SNAPSHOTS') === '1' || !is_file($path)) {
             file_put_contents($path, $actual);
-            Assert::assertTrue(true);
+            $test->addToAssertionCount(1);
             if (getenv('UPDATE_SNAPSHOTS') !== '1') {
                 Assert::markTestIncomplete("Snapshot {$name} was missing and has been written; review and commit it.");
             }

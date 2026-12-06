@@ -29,16 +29,16 @@ final class PhpUsageChartBuilder
         array $extraEvents = [],
     ): ChartData {
         $entries = $history->entries();
-        $weeks = array_map(fn ($e) => $e['week'], $entries);
+        $weeks = array_map(fn(array $e) => $e['week'], $entries);
         $chart = new ChartData("PHP {$floor} usage on WordPress sites", $weeks);
 
-        $chart->addSeries(new Series('floor', "PHP {$floor} or older", $this->shares($entries, fn ($d) => Usage::shareAtOrBelow($d, $floor))));
+        $chart->addSeries(new Series('floor', "PHP {$floor} or older", $this->shares($entries, fn($d): float => Usage::shareAtOrBelow($d, $floor))));
         if ($showNext && $next !== null) {
-            $chart->addSeries(new Series('next', "PHP {$next} or older", $this->shares($entries, fn ($d) => Usage::shareAtOrBelow($d, $next))));
+            $chart->addSeries(new Series('next', "PHP {$next} or older", $this->shares($entries, fn($d): float => Usage::shareAtOrBelow($d, $next))));
         }
         if ($ceiling !== null) {
             $v = $ceiling['version'];
-            $chart->addSeries(new Series('ceiling', "PHP {$v} or newer", $this->shares($entries, fn ($d) => Usage::shareAtOrAbove($d, $v))));
+            $chart->addSeries(new Series('ceiling', "PHP {$v} or newer", $this->shares($entries, fn($d): float => Usage::shareAtOrAbove($d, $v))));
         }
 
         $chart->addThreshold(new Threshold($readyBelow, "{$floor} ready"));
@@ -66,7 +66,7 @@ final class PhpUsageChartBuilder
      */
     private function shares(array $entries, callable $fn): array
     {
-        return array_map(fn ($e) => $e['dist'] === null ? null : round($fn($e['dist']), 2), $entries);
+        return array_map(fn(array $e): ?float => $e['dist'] === null ? null : round($fn($e['dist']), 2), $entries);
     }
 
     /**

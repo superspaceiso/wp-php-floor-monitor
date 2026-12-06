@@ -18,7 +18,7 @@ class GitHub
     /** @var list<string> */
     public array $log = [];
 
-    public function __construct(private string $repo, private bool $dryRun = false)
+    public function __construct(private readonly string $repo, private readonly bool $dryRun = false)
     {
         if (!preg_match('#^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$#', $repo)) {
             throw new \InvalidArgumentException('GITHUB_REPOSITORY is not owner/name');
@@ -158,7 +158,7 @@ class GitHub
     public function commitFiles(string $branch, array $files, string $message): void
     {
         if ($this->dryRun) {
-            $this->log[] = "[dry-run] Commit " . implode(', ', array_keys($files)) . " to {$branch}";
+            $this->log[] = '[dry-run] Commit ' . implode(', ', array_keys($files)) . " to {$branch}";
             return;
         }
         $parent = null;
@@ -238,7 +238,8 @@ class GitHub
                 throw new GitHubException('Could not create a temporary file for the request body');
             }
             file_put_contents($input, json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
-            array_push($args, '--input', $input);
+            $args[] = '--input';
+            $args[] = $input;
         }
         try {
             [$code, $stdout, $stderr] = self::run($args);

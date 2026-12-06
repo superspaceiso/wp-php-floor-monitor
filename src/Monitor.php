@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace WpPhpFloorMonitor;
 
+use WpPhpFloorMonitor\Chart\ChartData;
 use WpPhpFloorMonitor\Chart\PhpUsageChartBuilder;
 use WpPhpFloorMonitor\Chart\SvgRenderer;
 
@@ -26,15 +27,14 @@ final class Monitor
      * @param array{dry_run: bool, keepalive: bool, workflow_ref: ?string, artifact_dir: string, server_url: string} $options
      */
     public function __construct(
-        private Config $config,
-        private Tickets $tickets,
-        private FloorSources $floorSources,
-        private WordPressOrg $wporg,
-        private GitHub $github,
-        private \DateTimeImmutable $now,
+        private readonly Config $config,
+        private readonly Tickets $tickets,
+        private readonly FloorSources $floorSources,
+        private readonly WordPressOrg $wporg,
+        private readonly GitHub $github,
+        private readonly \DateTimeImmutable $now,
         private array $options,
-    ) {
-    }
+    ) {}
 
     /**
      * @return array{exit: int, outputs: array<string, string>, summary: string}
@@ -66,8 +66,14 @@ final class Monitor
         // 5. Trigger rules.
         $share = $dist === null ? null : Usage::shareAtOrBelow($dist, $floor);
         $floorState = Rules::evaluateFloor(
-            $state, $readingWeek, $share, $coreMin, $floor,
-            $this->config->readyBelow(), $this->config->warnBelow(), $this->config->consecutiveWeeks()
+            $state,
+            $readingWeek,
+            $share,
+            $coreMin,
+            $floor,
+            $this->config->readyBelow(),
+            $this->config->warnBelow(),
+            $this->config->consecutiveWeeks(),
         );
         $ceiling = $this->config->ceilingConfig();
         $ceilingShare = null;
@@ -109,16 +115,20 @@ final class Monitor
         $recent = $this->recentShares($history, $floor);
         $trigger = Report::floorTrigger($floorState, $floor, $share, $coreMin, $this->config->readyBelow(), $this->config->warnBelow(), $consecutive, $recent);
         $ceilingTrigger = $ceiling === null ? null : Report::ceilingTrigger(
-            (string) $ceilingState, $ceiling['version'], $ceilingShare,
-            (float) $ceiling['notice_above_percent'], (float) $ceiling['ready_above_percent'], $state->ceiling['consecutive']
+            (string) $ceilingState,
+            $ceiling['version'],
+            $ceilingShare,
+            (float) $ceiling['notice_above_percent'],
+            (float) $ceiling['ready_above_percent'],
+            $state->ceiling['consecutive'],
         );
         $values = [
             'floor' => $floor,
             'next' => $this->config->next() ?? 'the next version',
             'share' => $share === null ? 'unknown' : Markdown::percent($share),
             'weeks_below' => (string) $consecutive,
-            'ready_below' => Chart\ChartData::num($this->config->readyBelow()),
-            'warn_below' => Chart\ChartData::num($this->config->warnBelow()),
+            'ready_below' => ChartData::num($this->config->readyBelow()),
+            'warn_below' => ChartData::num($this->config->warnBelow()),
             'core_min' => $coreMin ?? 'unknown',
             'state' => Rules::LABELS[$floorState],
             'trigger' => $trigger,
@@ -218,7 +228,7 @@ final class Monitor
         $outputs = [
             'state' => $floorState,
             'share' => $share === null ? '' : Markdown::percent($share),
-            'tickets-opened' => json_encode($opened),
+            'tickets-opened' => json_encode($opened, JSON_THROW_ON_ERROR),
             'chart-url' => $chartUrl ?? '',
         ];
         $summary = $this->summary($floor, $floorState, $share, $coreMin, $opened, $body);
@@ -236,7 +246,7 @@ final class Monitor
     {
         if ($this->config->historySource() === 'shared') {
             $feed = $this->wporg->feed($this->config->historyFeedUrl(), $this->now);
-            if ($feed !== null) {
+            if ($feed instanceof History) {
                 $latest = $feed->latest();
                 \assert($latest !== null); // feed() only returns a history with a valid latest entry
                 return [$latest['week'], $latest['dist'], $latest['core_min'], 'shared-feed', ['error' => null, 'body' => ''], $feed];
@@ -300,8 +310,13 @@ final class Monitor
     {
         $ceiling = $this->config->ceilingConfig();
         $chart = (new PhpUsageChartBuilder())->build(
-            $history, $floor, $this->config->next(), $this->config->showNext(),
-            $this->config->readyBelow(), $this->config->warnBelow(), $ceiling
+            $history,
+            $floor,
+            $this->config->next(),
+            $this->config->showNext(),
+            $this->config->readyBelow(),
+            $this->config->warnBelow(),
+            $ceiling,
         );
         $svg = (new SvgRenderer())->render($chart);
         $files = [self::CHART_FILE => $svg, self::HISTORY_FILE => $history->toJson()];
@@ -379,7 +394,7 @@ final class Monitor
     {
         $dir = $this->options['artifact_dir'];
         if (!is_dir($dir)) {
-            mkdir($dir, 0777, true);
+            mkdir($dir, 0o777, true);
         }
         file_put_contents($dir . '/' . $name, $content);
     }
@@ -398,7 +413,7 @@ final class Monitor
         $s .= '- State: **' . Rules::LABELS[$state] . "**\n";
         $s .= '- Share on the floor or older: ' . ($share === null ? 'no data' : Markdown::percent($share) . '%') . "\n";
         $s .= '- Core minimum PHP: ' . ($coreMin ?? 'unknown') . "\n";
-        $s .= '- Tickets opened: ' . ($opened === [] ? 'none' : implode(', ', array_map(fn ($n) => "#{$n}", $opened))) . "\n";
+        $s .= '- Tickets opened: ' . ($opened === [] ? 'none' : implode(', ', array_map(fn($n): string => "#{$n}", $opened))) . "\n";
         foreach ($this->warnings as $w) {
             $s .= "\n> ⚠️ {$w}\n";
         }

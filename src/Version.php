@@ -41,7 +41,7 @@ final class Version
      */
     public static function sort(array $versions): array
     {
-        usort($versions, [self::class, 'compare']);
-        return array_values($versions);
+        usort($versions, self::compare(...));
+        return $versions;
     }
 }

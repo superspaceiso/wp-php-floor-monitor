@@ -50,9 +50,7 @@ final class Config
     private const TICKET_FIELDS = ['id', 'when', 'title', 'template', 'labels', 'assignees', 'milestone'];
 
     /** @param array<string, mixed> $values */
-    private function __construct(private array $values)
-    {
-    }
+    private function __construct(private array $values) {}
 
     public static function fromFile(string $path): self
     {

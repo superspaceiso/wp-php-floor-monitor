@@ -12,8 +12,7 @@ final class Series
         public readonly string $id,
         public readonly string $label,
         public readonly array $values,
-    ) {
-    }
+    ) {}
 
     /** @return array{index: int, value: float}|null */
     public function latest(): ?array

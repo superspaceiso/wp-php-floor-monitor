@@ -14,9 +14,7 @@ namespace WpPhpFloorMonitor;
 final class History
 {
     /** @param list<array<string, mixed>> $entries */
-    private function __construct(private array $entries)
-    {
-    }
+    private function __construct(private array $entries) {}
 
     public static function empty(): self
     {
@@ -106,7 +104,7 @@ final class History
     public function trim(int $weeks): void
     {
         if (count($this->entries) > $weeks) {
-            $this->entries = array_values(array_slice($this->entries, -$weeks));
+            $this->entries = array_slice($this->entries, -$weeks);
         }
     }
 
@@ -155,20 +153,20 @@ final class History
     /** @return list<array<string, mixed>> */
     public function lastWeeks(int $weeks): array
     {
-        return array_values(array_slice($this->entries, -$weeks));
+        return array_slice($this->entries, -$weeks);
     }
 
     public function toJson(): string
     {
         $lines = array_map(
-            fn (array $e) => json_encode(self::forJson($e), JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR),
-            $this->entries
+            fn(array $e): string => json_encode($this->forJson($e), JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR),
+            $this->entries,
         );
         return "[\n" . implode(",\n", $lines) . "\n]\n";
     }
 
     /** @param array<string, mixed> $e */
-    private static function forJson(array $e): array
+    private function forJson(array $e): array
     {
         if (is_array($e['dist'])) {
             $e['dist'] = (object) $e['dist'];

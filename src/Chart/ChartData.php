@@ -25,8 +25,7 @@ final class ChartData
         public readonly string $title,
         public readonly array $xLabels,
         public readonly string $unit = '%',
-    ) {
-    }
+    ) {}
 
     public function addSeries(Series $series): self
     {

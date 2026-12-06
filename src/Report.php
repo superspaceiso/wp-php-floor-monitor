@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace WpPhpFloorMonitor;
 
+use WpPhpFloorMonitor\Chart\ChartData;
+
 /**
  * Pure text building: trigger sentences, placeholder values and the tracking issue body.
  */
@@ -16,15 +18,18 @@ final class Report
      */
     public static function floorTrigger(string $state, string $floor, ?float $share, ?string $coreMin, float $readyBelow, float $warnBelow, int $weeksBelow, array $recentShares): string
     {
-        $pct = fn (float $v) => Markdown::percent($v) . '%';
+        $pct = fn(float $v): string => Markdown::percent($v) . '%';
         return match ($state) {
             Rules::CORE_DROPPED => "WordPress core now requires PHP {$coreMin}, above this project's floor of PHP {$floor}.",
             Rules::READY => sprintf(
                 'PHP %s and older has been below %s%% for %d consecutive week%s (%s).',
-                $floor, Chart\ChartData::num($readyBelow), $weeksBelow, $weeksBelow === 1 ? '' : 's',
-                implode(', ', array_map($pct, array_slice($recentShares, -$weeksBelow)))
+                $floor,
+                ChartData::num($readyBelow),
+                $weeksBelow,
+                $weeksBelow === 1 ? '' : 's',
+                implode(', ', array_map($pct, array_slice($recentShares, -$weeksBelow))),
             ),
-            Rules::APPROACHING => sprintf('PHP %s and older is down to %s of WordPress sites, under the %s%% warning threshold.', $floor, $pct((float) $share), Chart\ChartData::num($warnBelow)),
+            Rules::APPROACHING => sprintf('PHP %s and older is down to %s of WordPress sites, under the %s%% warning threshold.', $floor, $pct((float) $share), ChartData::num($warnBelow)),
             Rules::WATCHING => sprintf('PHP %s and older is on %s of WordPress sites.', $floor, $pct((float) $share)),
             default => 'No valid PHP usage data this week.',
         };
@@ -34,8 +39,8 @@ final class Report
     {
         $pct = Markdown::percent((float) $share) . '%';
         return match ($state) {
-            Rules::CEILING_ADOPTED => sprintf('PHP %s and newer has been at or above %s%% for %d consecutive week%s (now %s).', $ceiling, Chart\ChartData::num($readyAbove), $weeksAbove, $weeksAbove === 1 ? '' : 's', $pct),
-            Rules::CEILING_EMERGING => sprintf('PHP %s and newer has reached %s of WordPress sites (notice threshold %s%%).', $ceiling, $pct, Chart\ChartData::num($noticeAbove)),
+            Rules::CEILING_ADOPTED => sprintf('PHP %s and newer has been at or above %s%% for %d consecutive week%s (now %s).', $ceiling, ChartData::num($readyAbove), $weeksAbove, $weeksAbove === 1 ? '' : 's', $pct),
+            Rules::CEILING_EMERGING => sprintf('PHP %s and newer has reached %s of WordPress sites (notice threshold %s%%).', $ceiling, $pct, ChartData::num($noticeAbove)),
             Rules::CEILING_NONE => sprintf('PHP %s and newer is on %s of WordPress sites.', $ceiling, $pct),
             default => 'No valid PHP usage data this week.',
         };
@@ -60,14 +65,17 @@ final class Report
         }
         $lines[] = sprintf(
             'Core minimum PHP: %s · Last run: %s · Consecutive weeks below %s%%: %d',
-            $v['core_min'] ?? 'unknown', $v['today'], Chart\ChartData::num($v['ready_below']), $v['consecutive']
+            $v['core_min'] ?? 'unknown',
+            $v['today'],
+            ChartData::num($v['ready_below']),
+            $v['consecutive'],
         );
         if ($v['ceiling'] !== null) {
             $lines[] = sprintf(
                 'Ceiling: PHP %s and newer on %s · %s',
                 $v['ceiling'],
                 $v['ceiling_share'] === null ? 'no data' : Markdown::percent($v['ceiling_share']) . '%',
-                Rules::LABELS[$v['ceiling_state']] ?? '–'
+                Rules::LABELS[$v['ceiling_state']] ?? '–',
             );
         }
         $lines[] = 'Keepalive last succeeded: ' . ($v['keepalive_ok'] ?? 'never');
@@ -98,4 +106,3 @@ final class Report
         return implode("\n", $lines) . "\n";
     }
 }
-
