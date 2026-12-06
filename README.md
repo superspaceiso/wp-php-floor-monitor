@@ -6,9 +6,6 @@ WordPress.org's public stats), keeps a tracking issue with a chart up to date, a
 opens issues when it's time to drop that version. It is advisory: it never changes
 code, `composer.json` or `Requires PHP` headers.
 
-> **Before the first release:** no `v1` tag exists yet. See [`NOTES.md`](NOTES.md)
-> for the other open items.
-
 ## Use it in a project
 
 1. Copy [`examples/wp-php-floor-monitor.yml`](examples/wp-php-floor-monitor.yml) to
