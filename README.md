@@ -113,7 +113,9 @@ With `history_source: "shared"` (the default), the run reads its weekly reading 
 a shared `history.json` at `history_feed_url`, so many projects don't all fetch
 WordPress.org. This repository publishes that feed with
 [`publish-feed.yml`](.github/workflows/publish-feed.yml) every Monday, before the
-example workflow's default run. If the feed is unreachable or more than 10 days old,
+example workflow's default run, writing as a GitHub App so that only CI can push to
+its `monitor-data` branch (setup in
+[`.github/rulesets/README.md`](.github/rulesets/README.md)). If the feed is unreachable or more than 10 days old,
 the run fetches WordPress.org directly and says so in the summary.
 
 With `history_source: "local"`, every run fetches WordPress.org itself.
@@ -191,6 +193,8 @@ templates/                    baseline ticket bodies
 examples/                     workflow and config to copy into a project
 tests/                        PHPUnit tests, fixtures and snapshots
 .github/workflows/            CI and the shared feed publisher
+.github/rulesets/             branch rulesets to import, and the feed GitHub App setup
+.github/CODEOWNERS            required reviewer for main
 NOTES.md                      implementation notes, assumptions and open items
 rector.php, phpstan.neon.dist, .php-cs-fixer.dist.php, phpunit.xml.dist   dev tooling
 ```
