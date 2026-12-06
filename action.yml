@@ -36,8 +36,7 @@ outputs:
 runs:
   using: composite
   steps:
-    # TODO before v1: replace the tag with the release's full commit SHA (supply-chain safety).
-    - uses: shivammathur/setup-php@v2
+    - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
       with:
         php-version: '8.3'
         coverage: none
@@ -65,17 +64,15 @@ runs:
         if [ -d "$RUNNER_TEMP/wp-php-floor-monitor" ]; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
         if [ -d "$RUNNER_TEMP/wp-php-floor-monitor-data" ]; then echo "data=true" >> "$GITHUB_OUTPUT"; fi
 
-    # TODO before v1: pin to the release's full commit SHA.
     - if: always() && steps.artifacts.outputs.found == 'true'
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
       with:
         name: wp-php-floor-monitor-${{ github.run_id }}-${{ github.run_attempt }}
         path: ${{ runner.temp }}/wp-php-floor-monitor
         retention-days: 30
 
-    # TODO before v1: pin to the release's full commit SHA.
     - if: always() && steps.artifacts.outputs.data == 'true'
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
       with:
         name: wp-php-floor-monitor-data
         path: ${{ runner.temp }}/wp-php-floor-monitor-data

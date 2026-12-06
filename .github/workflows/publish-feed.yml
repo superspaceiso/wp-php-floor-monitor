@@ -18,14 +18,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # Only the feed GitHub App may write to monitor-data (see
       # .github/rulesets/README.md), so the monitor runs with its token.
       # Falls back to the workflow token until the app is configured.
-      # TODO before v1: pin to a full commit SHA.
       - id: app-token
         if: vars.FEED_APP_ID != ''
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
         with:
           app-id: ${{ vars.FEED_APP_ID }}
           private-key: ${{ secrets.FEED_APP_PRIVATE_KEY }}
