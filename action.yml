@@ -55,12 +55,15 @@ runs:
         ACTION_PATH: ${{ github.action_path }}
       run: php "$ACTION_PATH/bin/wp-php-floor-monitor.php"
 
-    # Raw bad responses, or the chart and history when the data branch push was refused.
+    # Raw bad responses go in a per-run artifact. The chart and history, when the
+    # data branch push was refused, go in wp-php-floor-monitor-data: the next run
+    # finds the newest artifact by that name and reads the history back.
     - id: artifacts
       if: always()
       shell: bash
       run: |
         if [ -d "$RUNNER_TEMP/wp-php-floor-monitor" ]; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
+        if [ -d "$RUNNER_TEMP/wp-php-floor-monitor-data" ]; then echo "data=true" >> "$GITHUB_OUTPUT"; fi
 
     # TODO before v1: pin to the release's full commit SHA.
     - if: always() && steps.artifacts.outputs.found == 'true'
@@ -69,3 +72,12 @@ runs:
         name: wp-php-floor-monitor-${{ github.run_id }}-${{ github.run_attempt }}
         path: ${{ runner.temp }}/wp-php-floor-monitor
         retention-days: 30
+
+    # TODO before v1: pin to the release's full commit SHA.
+    - if: always() && steps.artifacts.outputs.data == 'true'
+      uses: actions/upload-artifact@v4
+      with:
+        name: wp-php-floor-monitor-data
+        path: ${{ runner.temp }}/wp-php-floor-monitor-data
+        retention-days: 30
+        overwrite: true

@@ -203,12 +203,52 @@ class GitHub
         $this->write('PUT', "repos/{$this->repo}/actions/workflows/" . rawurlencode($file) . '/enable', null, "Enable workflow {$file}");
     }
 
+    /**
+     * The newest unexpired workflow artifact with this name in the repository, if any.
+     *
+     * @return array{id: int, created_at: string, run_id: ?int}|null
+     */
+    public function latestArtifact(string $name): ?array
+    {
+        $res = $this->read('GET', "repos/{$this->repo}/actions/artifacts?per_page=20&name=" . rawurlencode($name));
+        $best = null;
+        foreach ($res['artifacts'] ?? [] as $a) {
+            if (!is_array($a) || ($a['name'] ?? null) !== $name || ($a['expired'] ?? false) || !is_int($a['id'] ?? null)) {
+                continue;
+            }
+            $created = (string) ($a['created_at'] ?? '');
+            if ($best === null || strcmp($created, $best['created_at']) > 0) {
+                $runId = $a['workflow_run']['id'] ?? null;
+                $best = ['id' => $a['id'], 'created_at' => $created, 'run_id' => is_int($runId) ? $runId : null];
+            }
+        }
+        return $best;
+    }
+
+    /** An artifact's zip archive, as raw bytes. */
+    public function downloadArtifact(int $id): string
+    {
+        return $this->callRaw("repos/{$this->repo}/actions/artifacts/{$id}/zip");
+    }
+
     // ---- Plumbing -------------------------------------------------------------
 
     /** @return array<mixed> */
     protected function read(string $method, string $path): array
     {
         return $this->call($method, $path, null);
+    }
+
+    /** GET a response body as-is (gh follows the redirect to the download). */
+    protected function callRaw(string $path): string
+    {
+        [$code, $stdout, $stderr] = self::run(['gh', 'api', '--method', 'GET', $path]);
+        if ($code !== 0) {
+            $status = preg_match('/HTTP (\d{3})/', $stderr, $m) ? (int) $m[1] : 0;
+            $msg = trim(strtok($stderr, "\n") ?: 'gh api failed');
+            throw new GitHubException("GET {$path}: {$msg}", $status);
+        }
+        return $stdout;
     }
 
     /**

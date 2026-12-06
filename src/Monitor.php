@@ -16,6 +16,8 @@ final class Monitor
 {
     public const HISTORY_FILE = 'history.json';
     public const CHART_FILE = 'php-floor.svg';
+    /** Workflow artifact that carries history.json and the chart when the data branch push is refused. */
+    public const DATA_ARTIFACT = 'wp-php-floor-monitor-data';
     private const INVALID_ALERT_RUNS = 3;
 
     /** @var list<string> */
@@ -24,7 +26,7 @@ final class Monitor
     private array $warnings = [];
 
     /**
-     * @param array{dry_run: bool, keepalive: bool, workflow_ref: ?string, artifact_dir: string, server_url: string} $options
+     * @param array{dry_run: bool, keepalive: bool, workflow_ref: ?string, artifact_dir: string, data_artifact_dir: string, server_url: string} $options
      */
     public function __construct(
         private readonly Config $config,
@@ -57,7 +59,7 @@ final class Monitor
         if ($state->rebuilt) {
             $this->notes[] = 'The hidden run state was missing or unreadable, so it was rebuilt (count reset to 0). Weekly history is unaffected.';
         }
-        $localHistory = History::fromJson($this->github->getFile($this->config->dataBranch(), self::HISTORY_FILE));
+        $localHistory = $this->localHistory();
 
         // 4. Has the declared floor moved on? Comment on the old floor's tickets and start watching the new one.
         $floorComments = $this->floorMoved($state, $floor, $declared);
@@ -306,6 +308,36 @@ final class Monitor
         }
     }
 
+    /**
+     * This project's history: the data branch's, merged with the newest data
+     * artifact's in case earlier runs couldn't push to the branch.
+     */
+    private function localHistory(): History
+    {
+        $branch = History::fromJson($this->github->getFile($this->config->dataBranch(), self::HISTORY_FILE));
+        try {
+            $artifact = $this->github->latestArtifact(self::DATA_ARTIFACT);
+            if ($artifact === null) {
+                return $branch;
+            }
+            $json = Zip::read($this->github->downloadArtifact($artifact['id']), self::HISTORY_FILE);
+        } catch (GitHubException $e) {
+            $hint = $e->status === 403 ? ' Grant `actions: read` in the calling workflow so the run can read it.' : '';
+            $this->warnings[] = 'Could not check for history saved by an earlier run whose data branch push was refused: ' . $e->getMessage() . '.' . $hint;
+            return $branch;
+        }
+        if ($json === null) {
+            $this->warnings[] = 'The `' . self::DATA_ARTIFACT . '` artifact from ' . $artifact['created_at'] . ' has no readable ' . self::HISTORY_FILE . ', so it was ignored.';
+            return $branch;
+        }
+        $merged = History::merge($branch, History::fromJson($json));
+        if ($merged->toJson() !== $branch->toJson()) {
+            $this->notes[] = 'Some history the `' . $this->config->dataBranch() . '` branch is missing was read back from the `'
+                . self::DATA_ARTIFACT . '` artifact of an earlier run (' . $artifact['created_at'] . ').';
+        }
+        return $merged;
+    }
+
     private function publish(History $history, string $floor, string $today): ?string
     {
         $ceiling = $this->config->ceilingConfig();
@@ -328,10 +360,10 @@ final class Monitor
                 throw $e;
             }
             foreach ($files as $name => $content) {
-                $this->saveArtifact($name, $content);
+                $this->saveArtifact($name, $content, $this->options['data_artifact_dir']);
             }
             $this->notes[] = "The chart couldn't be published: pushing to the `{$branch}` branch was refused ({$e->getMessage()}). "
-                . 'The chart and history were uploaded as a workflow artifact instead.';
+                . 'The chart and history were uploaded as the `' . self::DATA_ARTIFACT . '` workflow artifact instead, and the next run reads the history back from it.';
             return null;
         }
         $server = rtrim($this->options['server_url'], '/');
@@ -390,9 +422,9 @@ final class Monitor
         }
     }
 
-    private function saveArtifact(string $name, string $content): void
+    private function saveArtifact(string $name, string $content, ?string $dir = null): void
     {
-        $dir = $this->options['artifact_dir'];
+        $dir ??= $this->options['artifact_dir'];
         if (!is_dir($dir)) {
             mkdir($dir, 0o777, true);
         }

@@ -23,7 +23,8 @@ code, `composer.json` or `Requires PHP` headers.
 3. Run the workflow once by hand with `dry_run: true` and read the job summary.
 
 The workflow needs `contents: write` (data branch only), `issues: write` and
-`actions: write` (keepalive). No personal access token is needed.
+`actions: write` (keepalive, and reading back history saved as an artifact). No
+personal access token is needed.
 
 ### Inputs and outputs
 
@@ -118,6 +119,12 @@ the run fetches WordPress.org directly and says so in the summary.
 With `history_source: "local"`, every run fetches WordPress.org itself.
 
 Either way, each project keeps its own `history.json` and chart on `data_branch`.
+If a repository rule refuses the push to that branch, the run uploads both as a
+`wp-php-floor-monitor-data` workflow artifact (kept 30 days) and says so in the
+tracking issue. The next run reads `history.json` back from the newest such artifact
+and merges it with the branch's, so no week is lost while the branch is blocked;
+for a week in both, the more recently fetched reading wins. Reading artifacts needs
+`actions: read`, which `actions: write` includes.
 
 ### Tickets
 
@@ -168,6 +175,7 @@ src/Usage.php                 share maths and validation
 src/Rules.php                 state machine (floor and ceiling)
 src/RunState.php              hidden state block in the tracking issue
 src/History.php               history.json
+src/Zip.php                   reads history.json out of a downloaded artifact
 src/Week.php, Version.php     ISO week keys, PHP version parsing and comparison
 src/FloorSources.php          composer / plugin header / readme / theme floors
 src/Tickets.php, Template.php ticket definitions, template rendering and dedupe

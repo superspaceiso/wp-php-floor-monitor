@@ -14,6 +14,7 @@ use WpPhpFloorMonitor\RunState;
 use WpPhpFloorMonitor\Tests\Support\FakeGitHub;
 use WpPhpFloorMonitor\Tickets;
 use WpPhpFloorMonitor\WordPressOrg;
+use WpPhpFloorMonitor\Zip;
 
 /**
  * Whole runs against recorded responses and an in-memory GitHub.
@@ -26,10 +27,12 @@ final class MonitorTest extends TestCase
     private const MULTI = __DIR__ . '/../fixtures/configs/multi-ticket';
 
     private string $artifacts;
+    private string $dataArtifacts;
 
     protected function setUp(): void
     {
         $this->artifacts = sys_get_temp_dir() . '/wpfm-art-' . bin2hex(random_bytes(4));
+        $this->dataArtifacts = sys_get_temp_dir() . '/wpfm-data-' . bin2hex(random_bytes(4));
     }
 
     /**
@@ -52,7 +55,7 @@ final class MonitorTest extends TestCase
             $gh,
             new \DateTimeImmutable($date . 'T06:17:00Z'),
             ['dry_run' => $gh->isDryRun(), 'keepalive' => $keepalive, 'workflow_ref' => 'acme/plugin/.github/workflows/php-floor.yml@refs/heads/main',
-                'artifact_dir' => $this->artifacts, 'server_url' => 'https://github.com'],
+                'artifact_dir' => $this->artifacts, 'data_artifact_dir' => $this->dataArtifacts, 'server_url' => 'https://github.com'],
         );
         return $monitor->run();
     }
@@ -251,9 +254,74 @@ final class MonitorTest extends TestCase
         $r = $this->monitor($gh, '2026-12-07');
         $this->assertSame(0, $r['exit']);
         $this->assertSame('', $r['outputs']['chart-url']);
-        $this->assertFileExists($this->artifacts . '/php-floor.svg');
-        $this->assertFileExists($this->artifacts . '/history.json');
+        $this->assertFileExists($this->dataArtifacts . '/php-floor.svg');
+        $this->assertFileExists($this->dataArtifacts . '/history.json');
+        $this->assertDirectoryDoesNotExist($this->artifacts);
         $this->assertStringContainsString("The chart couldn't be published", (string) $this->tracking($gh)['body']);
+        $this->assertStringContainsString('the next run reads the history back from it', (string) $this->tracking($gh)['body']);
+    }
+
+    public function testNextRunReadsHistoryBackFromTheDataArtifact(): void
+    {
+        $gh = new FakeGitHub();
+        $gh->refuseBranchPush = true;
+        $this->monitor($gh, '2026-12-07', 'stats-php-ready.json');
+        $this->endRun($gh, '2026-12-07T06:18:00Z');
+        $this->monitor($gh, '2026-12-14', 'stats-php-ready.json');
+        $this->endRun($gh, '2026-12-14T06:18:00Z');
+
+        // The second blocked run's artifact holds both weeks, not just its own.
+        $saved = json_decode((string) Zip::read($gh->artifacts[1]['zip'], 'history.json'), true);
+        $this->assertSame(['2026-12-07', '2026-12-14'], array_column($saved, 'week'));
+        $body = (string) $this->tracking($gh)['body'];
+        $this->assertStringContainsString('| 2026-12-07 |', $body);
+        $this->assertStringContainsString('read back from the `wp-php-floor-monitor-data` artifact', $body);
+
+        // Once the push goes through, the branch gets every week.
+        $gh->refuseBranchPush = false;
+        $this->monitor($gh, '2026-12-21', 'stats-php-ready.json');
+        $this->assertSame(['2026-12-07', '2026-12-14', '2026-12-21'], array_column(json_decode($gh->branches['monitor-data']['history.json'], true), 'week'));
+    }
+
+    public function testStaleDataArtifactDoesNotOverrideTheBranch(): void
+    {
+        $gh = new FakeGitHub();
+        $gh->refuseBranchPush = true;
+        $this->monitor($gh, '2026-12-07', 'stats-php-ready.json');
+        $this->endRun($gh, '2026-12-07T06:18:00Z');
+        $gh->refuseBranchPush = false;
+        $this->monitor($gh, '2026-12-14', 'stats-php.json');
+        // The week 1 artifact is still the newest one, but the branch has caught up with it.
+        $this->monitor($gh, '2026-12-21', 'stats-php.json');
+        $weeks = json_decode($gh->branches['monitor-data']['history.json'], true);
+        $this->assertSame(['2026-12-07', '2026-12-14', '2026-12-21'], array_column($weeks, 'week'));
+        $this->assertStringNotContainsString('read back from', (string) $this->tracking($gh)['body']);
+    }
+
+    public function testUnreadableDataArtifactsOnlyWarn(): void
+    {
+        $gh = new FakeGitHub();
+        $gh->refuseArtifacts = true;
+        $r = $this->monitor($gh, '2026-12-07');
+        $this->assertSame(0, $r['exit']);
+        $this->assertStringContainsString('actions: read', $r['summary']);
+        $this->assertArrayHasKey('history.json', $gh->branches['monitor-data']);
+
+        $gh = new FakeGitHub();
+        $gh->artifacts[] = ['id' => 7, 'name' => 'wp-php-floor-monitor-data', 'created_at' => '2026-12-01T00:00:00Z', 'expired' => false, 'zip' => 'not a zip'];
+        $r = $this->monitor($gh, '2026-12-07');
+        $this->assertSame(0, $r['exit']);
+        $this->assertStringContainsString('has no readable history.json', $r['summary']);
+    }
+
+    /** What action.yml does after the monitor step: upload the data fallback, then the runner's temp dir goes away. */
+    private function endRun(FakeGitHub $gh, string $at): void
+    {
+        if (is_dir($this->dataArtifacts)) {
+            $gh->uploadArtifact(Monitor::DATA_ARTIFACT, $this->dataArtifacts, $at);
+            array_map(unlink(...), glob($this->dataArtifacts . '/*') ?: []);
+            rmdir($this->dataArtifacts);
+        }
     }
 
     public function testKeepaliveWarnsWithoutActionsWrite(): void

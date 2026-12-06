@@ -30,13 +30,26 @@ Where the spec was unclear, the code does the following. Each is easy to change.
 9. **Writes and the pinned issue.** Every write uses `gh api --input <file>`;
    titles never reach a command line. Pinning the tracking issue uses the GraphQL `pinIssue`
    mutation and only warns if it fails.
+10. **History while the data branch is blocked.** A refused push uploads the chart
+    and history as the fixed-name artifact `wp-php-floor-monitor-data`
+    (`overwrite: true`, so a rerun attempt replaces its own). Every run looks up
+    the newest unexpired artifact by that name, downloads it with
+    `gh api .../actions/artifacts/<id>/zip` and merges its `history.json` with the
+    branch's: each week keeps the entry with the later `fetched_at`, so a stale
+    artifact can't undo a newer reading on the branch. The zip is read in pure PHP
+    (`Zip`), because the runner's PHP isn't guaranteed the zip extension. If the
+    artifacts can't be listed or read, the run warns and uses the branch alone.
+    Two monitor workflows in one repository would share the artifact name.
 
 ## Not done yet
 
 - Third-party actions are referenced by tag and need pinning to full commit SHAs
   before `v1`: `shivammathur/setup-php` (in `action.yml` and `ci.yml`, marked
-  TODO), `actions/upload-artifact` (in `action.yml`, marked TODO) and
+  TODO), `actions/upload-artifact` (twice in `action.yml`, marked TODO) and
   `actions/checkout` (in `ci.yml`, `publish-feed.yml` and the example workflow,
   not yet marked).
-- With `history_source: local` and a blocked data branch, the next run doesn't
-  yet read the previous run's artifact back.
+- Reading the data artifact back is tested against an in-memory GitHub only; the
+  real `gh api .../zip` download (it follows a redirect to blob storage) needs
+  checking on a repository whose data branch push is refused.
+- `yourvendor` is a placeholder in `action.yml`, `composer.json`, the default
+  feed URL and the example workflow.

@@ -6,6 +6,7 @@ on:
 permissions:
   contents: read
   issues: read
+  actions: read   # the dry run looks for a wp-php-floor-monitor-data artifact
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true

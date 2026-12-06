@@ -127,6 +127,34 @@ final class History
         return new self($out);
     }
 
+    /**
+     * Combine two copies of this project's history, such as the data branch's and
+     * a workflow artifact's from a run whose push was refused. For a week in both,
+     * the most recently fetched entry wins; on a tie, $b's.
+     */
+    public static function merge(self $a, self $b): self
+    {
+        $byWeek = [];
+        foreach ($a->entries as $e) {
+            $byWeek[$e['week']] = $e;
+        }
+        foreach ($b->entries as $e) {
+            $mine = $byWeek[$e['week']] ?? null;
+            if ($mine === null || self::fetchedAt($e) >= self::fetchedAt($mine)) {
+                $byWeek[$e['week']] = $e;
+            }
+        }
+        ksort($byWeek);
+        return new self(array_values($byWeek));
+    }
+
+    /** @param array<string, mixed> $e */
+    private static function fetchedAt(array $e): int
+    {
+        $t = is_string($e['fetched_at']) ? strtotime($e['fetched_at']) : false;
+        return $t === false ? 0 : $t;
+    }
+
     /** @return array<string, mixed>|null */
     public function find(string $week): ?array
     {
