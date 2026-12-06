@@ -25,6 +25,9 @@ final class FakeGitHub extends GitHub
     public array $enabledWorkflows = [];
     public bool $refuseBranchPush = false;
     public bool $refuseWorkflowEnable = false;
+    /** @var list<array{id: int, name: string, created_at: string, expired: bool, zip: string}> */
+    public array $artifacts = [];
+    public bool $refuseArtifacts = false;
     /** @var list<string> */
     public array $calls = [];
 
@@ -43,6 +46,30 @@ final class FakeGitHub extends GitHub
         $this->issues[$number]['state'] = 'closed';
         $this->issues[$number]['state_reason'] = $reason;
         $this->issues[$number]['closed_at'] = $closedAt;
+    }
+
+    /** What actions/upload-artifact does with a directory at the end of a run. */
+    public function uploadArtifact(string $name, string $dir, string $createdAt): void
+    {
+        $files = [];
+        foreach (glob($dir . '/*') ?: [] as $file) {
+            $files[basename($file)] = (string) file_get_contents($file);
+        }
+        $this->artifacts[] = ['id' => 100 + count($this->artifacts), 'name' => $name, 'created_at' => $createdAt, 'expired' => false, 'zip' => ZipWriter::build($files, descriptor: true)];
+    }
+
+    protected function callRaw(string $path): string
+    {
+        $this->calls[] = "GET {$path}";
+        if ($this->refuseArtifacts) {
+            throw new GitHubException('HTTP 403: Resource not accessible by integration', 403);
+        }
+        foreach ($this->artifacts as $a) {
+            if ($path === "repos/acme/plugin/actions/artifacts/{$a['id']}/zip") {
+                return $a['zip'];
+            }
+        }
+        throw new GitHubException('HTTP 404', 404);
     }
 
     protected function call(string $method, string $path, ?array $payload): array
@@ -132,6 +159,16 @@ final class FakeGitHub extends GitHub
             $tree = substr($payload['sha'], 2);
             $this->branches[$branch] = array_replace($this->branches[$branch] ?? [], $this->objects[$tree]);
             return [];
+        }
+        if ($method === 'GET' && $route === 'actions/artifacts') {
+            if ($this->refuseArtifacts) {
+                throw new GitHubException('HTTP 403: Resource not accessible by integration', 403);
+            }
+            $list = array_values(array_filter($this->artifacts, fn(array $a): bool => $a['name'] === ($q['name'] ?? null)));
+            return ['total_count' => count($list), 'artifacts' => array_map(
+                fn(array $a): array => ['id' => $a['id'], 'name' => $a['name'], 'created_at' => $a['created_at'], 'expired' => $a['expired'], 'workflow_run' => ['id' => 9000 + $a['id']]],
+                array_reverse($list),
+            )];
         }
         if ($method === 'PUT' && preg_match('#^actions/workflows/(.+)/enable$#', $route, $m)) {
             if ($this->refuseWorkflowEnable) {

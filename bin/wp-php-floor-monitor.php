@@ -75,6 +75,7 @@ try {
             'keepalive' => $bool($env('INPUT_KEEPALIVE', 'true')),
             'workflow_ref' => $env('GITHUB_WORKFLOW_REF'),
             'artifact_dir' => (string) $env('WP_PHP_FLOOR_MONITOR_ARTIFACTS', rtrim((string) $env('RUNNER_TEMP', sys_get_temp_dir()), '/') . '/wp-php-floor-monitor'),
+            'data_artifact_dir' => (string) $env('WP_PHP_FLOOR_MONITOR_DATA_ARTIFACTS', rtrim((string) $env('RUNNER_TEMP', sys_get_temp_dir()), '/') . '/wp-php-floor-monitor-data'),
             'server_url' => (string) $env('GITHUB_SERVER_URL', 'https://github.com'),
         ],
     );

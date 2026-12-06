@@ -104,6 +104,22 @@ final class HistoryAndStateTest extends TestCase
         $this->assertNotNull($merged->entries()[1]['dist']);
     }
 
+    public function testMergeKeepsEveryWeekAndTheNewestReadingOfEach(): void
+    {
+        $branch = History::empty();
+        $branch->upsert('2026-11-30', '7.4', '7.2', ['7.4' => 6.0, '8.0' => 94.0], '2026-11-30T06:17:00+00:00', 'local');
+        $branch->upsert('2026-12-07', '7.4', '7.2', ['7.4' => 5.0, '8.0' => 95.0], '2026-12-07T09:00:00+00:00', 'local');
+        $artifact = History::empty();
+        $artifact->upsert('2026-12-07', '7.4', '7.2', ['7.4' => 9.0, '8.0' => 91.0], '2026-12-07T06:17:00+00:00', 'local');
+        $artifact->upsert('2026-12-14', '7.4', '7.2', ['7.4' => 4.0, '8.0' => 96.0], '2026-12-14T06:17:00+00:00', 'local');
+
+        $merged = History::merge($branch, $artifact);
+        $this->assertSame(['2026-11-30', '2026-12-07', '2026-12-14'], array_column($merged->entries(), 'week'));
+        // The branch's rerun of 2026-12-07 is newer than the artifact's reading.
+        $this->assertEqualsWithDelta(5.0, $merged->find('2026-12-07')['dist']['7.4'] ?? null, 0.001);
+        $this->assertSame($branch->toJson(), History::merge($branch, $branch)->toJson());
+    }
+
     public function testMalformedHistoryEntriesDropped(): void
     {
         $h = History::fromJson('[{"week":"bad"},{"week":"2026-12-07","dist":{"x":1}},{"nope":1}]');
