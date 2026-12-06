@@ -46,5 +46,3 @@ Where the spec was unclear, the code does the following. Each is easy to change.
 - Reading the data artifact back is tested against an in-memory GitHub only; the
   real `gh api .../zip` download (it follows a redirect to blob storage) needs
   checking on a repository whose data branch push is refused.
-- `yourvendor` is a placeholder in `action.yml`, `composer.json`, the default
-  feed URL and the example workflow.
