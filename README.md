@@ -6,6 +6,11 @@ WordPress.org's public stats), keeps a tracking issue with a chart up to date, a
 opens issues when it's time to drop that version. It is advisory: it never changes
 code, `composer.json` or `Requires PHP` headers.
 
+> **Before the first release:** `yourvendor` is a placeholder in `action.yml`,
+> `composer.json`, the default `history_feed_url` and the example workflow. Replace
+> it with the repository's real owner. No `v1` tag exists yet. See
+> [`NOTES.md`](NOTES.md) for the other open items.
+
 ## Use it in a project
 
 1. Copy [`examples/wp-php-floor-monitor.yml`](examples/wp-php-floor-monitor.yml) to
@@ -38,6 +43,27 @@ The workflow needs `contents: write` (data branch only), `issues: write` and
 | `tickets-opened` | JSON array of issue numbers opened this run |
 | `chart-url` | URL of the SVG on the data branch |
 
+## States
+
+The floor state is worked out each week from the share of sites on the floor or
+older:
+
+| State | When |
+| --- | --- |
+| `watching` | None of the conditions below holds |
+| `approaching` | Share is below `warn_below_percent` |
+| `ready` | Share has been below `ready_below_percent` for `consecutive_weeks` weeks in a row |
+| `core_dropped` | WordPress core's own minimum PHP is above your floor |
+| `invalid` | WordPress.org returned no usable PHP stats this week |
+
+A week counts once, even if the workflow is rerun. An invalid week neither advances
+nor resets the count.
+
+With a `ceiling` set, the ceiling version is tracked too: `ceiling_emerging` once
+its share (that version or newer) reaches `notice_above_percent`, and
+`ceiling_adopted` once it has stayed at or above `ready_above_percent` for the
+ceiling's `consecutive_weeks`.
+
 ## Configuration
 
 ```json
@@ -61,32 +87,106 @@ The workflow needs `contents: write` (data branch only), `issues: write` and
 }
 ```
 
-Unknown fields, unknown `{{placeholders}}` and missing templates fail the run
-before anything is written. With an empty `tickets` list the action opens one
-baseline ticket, "Drop PHP {{floor}} compatibility", on Ready or Core dropped (and
-"Add PHP {{ceiling}} support" on ceiling adoption when a ceiling is set). See
-`tests/fixtures/configs/multi-ticket` for a project with its own templates.
+Values shown are the defaults, except `floor`, `next`, `floor_sources` and
+`ceiling` (unset by default). Unknown fields, unknown `{{placeholders}}` and missing
+templates fail the run before anything is written.
+
+### Floor sources
+
+Instead of (or as well as) `floor`, `floor_sources` reads the minimum PHP your
+project already declares:
+
+| Source | Reads |
+| --- | --- |
+| `composer` | The lowest version allowed by `require.php` in `composer.json` |
+| `plugin_header:<file>` | `Requires PHP` in that plugin file's header |
+| `readme` | `Requires PHP` in `readme.txt` |
+| `theme` | `Requires PHP` in `style.css` |
+
+There is no precedence: every source, and `floor` if set, must declare the same
+version, or the run fails and names each file and its version. When you raise the
+floor in those files, the monitor notices, comments on the open tickets for the old
+floor and starts watching the new one.
+
+### History: shared feed or local
+
+With `history_source: "shared"` (the default), the run reads its weekly reading from
+a shared `history.json` at `history_feed_url`, so many projects don't all fetch
+WordPress.org. This repository publishes that feed with
+[`publish-feed.yml`](.github/workflows/publish-feed.yml) every Monday, before the
+example workflow's default run. If the feed is unreachable or more than 10 days old,
+the run fetches WordPress.org directly and says so in the summary.
+
+With `history_source: "local"`, every run fetches WordPress.org itself.
+
+Either way, each project keeps its own `history.json` and chart on `data_branch`.
+
+### Tickets
+
+When no configured ticket uses a floor state, the action adds a baseline ticket,
+"Drop PHP {{floor}} compatibility" (label `php-floor:move`), opened on `ready` or
+`core_dropped`. When a `ceiling` is set and no configured ticket uses a ceiling
+state, it adds "Add PHP {{ceiling}} support" (label `php-floor:ceiling`), opened
+on `ceiling_adopted`. Their bodies are in [`templates/`](templates/).
+
+To define your own, add entries to `tickets`:
+
+```json
+{
+  "id": "heads-up",
+  "when": ["approaching"],
+  "title": "PHP {{floor}} is under {{warn_below}}%: plan the move to {{next}}",
+  "template": ".github/wp-php-floor-monitor/heads-up.md",
+  "labels": ["planning"],
+  "assignees": [],
+  "milestone": null
+}
+```
+
+- `id`, `when` and `title` are required. `id` uses lowercase letters, digits, `-`
+  and `_`, and must be unique.
+- `when` lists one or more of `approaching`, `ready`, `core_dropped`,
+  `ceiling_emerging` and `ceiling_adopted`. A ticket can't mix floor and ceiling
+  states, and ceiling states need a `ceiling`.
+- `template` is a Markdown file path relative to the repository root. Without one,
+  the matching baseline template is used.
+- Placeholders available in titles and templates: `floor`, `next`, `share`,
+  `weeks_below`, `ready_below`, `warn_below`, `core_min`, `state`, `trigger`,
+  `date`, `tracking_issue`, `chart_url`, `history_table`. Ceiling tickets also get
+  `ceiling` and `ceiling_share`.
+
+A ticket closed as "not planned" is snoozed for `snooze_weeks`. See
+[`tests/fixtures/configs/multi-ticket`](tests/fixtures/configs/multi-ticket) for a
+complete example.
 
 ## Layout
 
 ```
 action.yml                    composite action: inputs, outputs, steps
 bin/wp-php-floor-monitor.php  entry point
+bin/record-fixtures.sh        re-record the WordPress.org fixtures
 src/Config.php                config loading, defaults and validation
 src/Usage.php                 share maths and validation
 src/Rules.php                 state machine (floor and ceiling)
 src/RunState.php              hidden state block in the tracking issue
 src/History.php               history.json
+src/Week.php, Version.php     ISO week keys, PHP version parsing and comparison
 src/FloorSources.php          composer / plugin header / readme / theme floors
 src/Tickets.php, Template.php ticket definitions, template rendering and dedupe
 src/Report.php                trigger sentences and tracking issue body
+src/Markdown.php              escaping and tables for issue bodies
 src/Monitor.php               one weekly run, in the spec's step order
 src/WordPressOrg.php, Http.php  the two endpoints and the shared feed
+src/FixtureHttp.php           HTTP stand-in that serves recorded fixtures
 src/GitHub.php                thin wrapper over `gh api`
-rector.php, phpstan.neon.dist, .php-cs-fixer.dist.php   dev tooling
+src/*Exception.php            config, GitHub and invalid-data errors
 src/Chart/                    chart model, SVG renderer, theme, PHP usage builder
 templates/                    baseline ticket bodies
+examples/                     workflow and config to copy into a project
 tests/                        PHPUnit tests, fixtures and snapshots
+.github/workflows/            CI and the shared feed publisher
+NOTES.md                      implementation notes, assumptions and open items
+rector.php, phpstan.neon.dist, .php-cs-fixer.dist.php, phpunit.xml.dist   dev tooling
 ```
 
 ## Development
@@ -108,7 +208,7 @@ UPDATE_SNAPSHOTS=1 vendor/bin/phpunit   # after an intended change to rendered o
 - **PHPStan** (`phpstan.neon.dist`): level 8 with the PHPUnit extension,
   analysed for PHP 8.1 to 8.4.
 - **Rector** (`rector.php`): PHP 8.1 sets read from `composer.json`, plus
-  dead-code, code-quality, type-declaration, early-return and PHPUnit sets.
+  dead-code, code-quality, type-declaration and PHPUnit code-quality sets.
 
 CI (`.github/workflows/ci.yml`) runs the three checks and PHPUnit on PHP 8.1–8.4
 in parallel; the action dry runs start once those pass.
