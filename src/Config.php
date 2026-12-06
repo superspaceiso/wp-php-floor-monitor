@@ -12,7 +12,7 @@ namespace WpPhpFloorMonitor;
  */
 final class Config
 {
-    public const DEFAULT_FEED_URL = 'https://raw.githubusercontent.com/yourvendor/wp-php-floor-monitor/monitor-data/history.json';
+    public const DEFAULT_FEED_URL = 'https://raw.githubusercontent.com/superspaceiso/wp-php-floor-monitor/monitor-data/history.json';
 
     public const FLOOR_STATES = ['approaching', 'ready', 'core_dropped'];
     public const CEILING_STATES = ['ceiling_emerging', 'ceiling_adopted'];

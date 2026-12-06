@@ -6,10 +6,8 @@ WordPress.org's public stats), keeps a tracking issue with a chart up to date, a
 opens issues when it's time to drop that version. It is advisory: it never changes
 code, `composer.json` or `Requires PHP` headers.
 
-> **Before the first release:** `yourvendor` is a placeholder in `action.yml`,
-> `composer.json`, the default `history_feed_url` and the example workflow. Replace
-> it with the repository's real owner. No `v1` tag exists yet. See
-> [`NOTES.md`](NOTES.md) for the other open items.
+> **Before the first release:** no `v1` tag exists yet. See [`NOTES.md`](NOTES.md)
+> for the other open items.
 
 ## Use it in a project
 
@@ -81,7 +79,7 @@ ceiling's `consecutive_weeks`.
   "show_next": true,
   "data_branch": "monitor-data",
   "history_source": "shared",
-  "history_feed_url": "https://raw.githubusercontent.com/yourvendor/wp-php-floor-monitor/monitor-data/history.json",
+  "history_feed_url": "https://raw.githubusercontent.com/superspaceiso/wp-php-floor-monitor/monitor-data/history.json",
   "tracking_issue": { "title": "PHP {{floor}} usage tracker", "labels": ["php-floor:tracking"], "pin": true },
   "ceiling": { "version": "8.5", "notice_above_percent": 1, "ready_above_percent": 5, "consecutive_weeks": 2 },
   "tickets": []

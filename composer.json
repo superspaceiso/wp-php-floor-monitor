@@ -1,5 +1,5 @@
 {
-    "name": "yourvendor/wp-php-floor-monitor",
+    "name": "superspaceiso/wp-php-floor-monitor",
     "description": "GitHub Action that watches WordPress.org PHP usage and opens issues when it's time to raise a project's minimum PHP version.",
     "type": "project",
     "license": "GPL-2.0-or-later",

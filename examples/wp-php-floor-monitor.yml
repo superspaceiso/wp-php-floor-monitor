@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - uses: yourvendor/wp-php-floor-monitor@v1
+      - uses: superspaceiso/wp-php-floor-monitor@v1
         with:
           config: .github/wp-php-floor-monitor.json
           dry-run: ${{ inputs.dry_run || false }}

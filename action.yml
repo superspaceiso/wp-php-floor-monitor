@@ -1,6 +1,6 @@
 name: WordPress PHP floor monitor
 description: Watches how many WordPress sites still run your minimum PHP version and opens issues when it's time to drop it.
-author: yourvendor
+author: superspaceiso
 branding:
   icon: trending-down
   color: blue
