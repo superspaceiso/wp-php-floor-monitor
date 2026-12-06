@@ -1,0 +1,71 @@
+name: WordPress PHP floor monitor
+description: Watches how many WordPress sites still run your minimum PHP version and opens issues when it's time to drop it.
+author: yourvendor
+branding:
+  icon: trending-down
+  color: blue
+
+inputs:
+  config:
+    description: Path to the project config, relative to the repository root.
+    default: .github/wp-php-floor-monitor.json
+  dry-run:
+    description: Print planned changes; write nothing.
+    default: 'false'
+  github-token:
+    description: Token used by the gh CLI.
+    default: ${{ github.token }}
+  keepalive:
+    description: Re-enable the calling workflow each run so GitHub's 60-day inactivity rule never stops it.
+    default: 'true'
+
+outputs:
+  state:
+    description: watching, approaching, ready, core_dropped or invalid
+    value: ${{ steps.monitor.outputs.state }}
+  share:
+    description: Share of WordPress sites on the floor or older, e.g. 4.6
+    value: ${{ steps.monitor.outputs.share }}
+  tickets-opened:
+    description: JSON array of issue numbers opened this run
+    value: ${{ steps.monitor.outputs.tickets-opened }}
+  chart-url:
+    description: URL of the SVG on the data branch
+    value: ${{ steps.monitor.outputs.chart-url }}
+
+runs:
+  using: composite
+  steps:
+    # TODO before v1: replace the tag with the release's full commit SHA (supply-chain safety).
+    - uses: shivammathur/setup-php@v2
+      with:
+        php-version: '8.3'
+        coverage: none
+        tools: none
+
+    - id: monitor
+      shell: bash
+      # Inputs and context reach the script only through env:, never ${{ }} inside run:.
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_DRY_RUN: ${{ inputs.dry-run }}
+        INPUT_KEEPALIVE: ${{ inputs.keepalive }}
+        GITHUB_WORKFLOW_REF: ${{ github.workflow_ref }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: php "$ACTION_PATH/bin/wp-php-floor-monitor.php"
+
+    # Raw bad responses, or the chart and history when the data branch push was refused.
+    - id: artifacts
+      if: always()
+      shell: bash
+      run: |
+        if [ -d "$RUNNER_TEMP/wp-php-floor-monitor" ]; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
+
+    # TODO before v1: pin to the release's full commit SHA.
+    - if: always() && steps.artifacts.outputs.found == 'true'
+      uses: actions/upload-artifact@v4
+      with:
+        name: wp-php-floor-monitor-${{ github.run_id }}-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/wp-php-floor-monitor
+        retention-days: 30

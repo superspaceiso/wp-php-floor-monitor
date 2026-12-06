@@ -1,0 +1,24 @@
+includes:
+    - vendor/phpstan/phpstan-phpunit/extension.neon
+    - vendor/phpstan/phpstan-phpunit/rules.neon
+    # Uncomment after running `composer phpstan:baseline`, if you want to adopt
+    # existing findings and only fail on new ones:
+    # - phpstan-baseline.neon
+
+parameters:
+    level: 8
+    phpVersion:
+        min: 80100
+        max: 80499
+    paths:
+        - bin
+        - src
+        - tests
+    excludePaths:
+        - tests/fixtures
+        - tests/snapshots
+    tmpDir: .phpstan.cache
+    ignoreErrors:
+        # Array shapes are documented on the public boundaries; internal plain
+        # arrays (decoded JSON, GitHub responses) aren't worth annotating everywhere.
+        - identifier: missingType.iterableValue

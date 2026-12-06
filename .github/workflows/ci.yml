@@ -1,0 +1,74 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  issues: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Code style, static analysis and Rector, on the action's newest supported PHP.
+  quality:
+    name: ${{ matrix.check.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        check:
+          - { name: 'PHP-CS-Fixer', run: 'vendor/bin/php-cs-fixer fix --dry-run --diff --show-progress=none' }
+          - { name: 'PHPStan', run: 'vendor/bin/phpstan analyse --memory-limit=1G --no-progress --error-format=github' }
+          - { name: 'Rector', run: 'vendor/bin/rector process --dry-run --no-progress-bar' }
+    steps:
+      - uses: actions/checkout@v4
+      # TODO before v1: pin to a full commit SHA.
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+      - run: composer install --no-interaction --no-progress
+      - run: ${{ matrix.check.run }}
+
+  unit:
+    name: PHPUnit (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        php: ['8.1', '8.2', '8.3', '8.4']
+    steps:
+      - uses: actions/checkout@v4
+      # TODO before v1: pin to a full commit SHA.
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - run: composer install --no-interaction --no-progress
+      - run: vendor/bin/phpunit
+
+  # Calls the action from the working tree, in dry-run mode, against live data
+  # and the fixture configs for the baseline and a multi-ticket project.
+  dry-run:
+    name: Dry run (${{ matrix.project }})
+    needs: [quality, unit]
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        project: [baseline, multi-ticket]
+    steps:
+      - uses: actions/checkout@v4
+      - id: monitor
+        uses: ./
+        env:
+          WP_PHP_FLOOR_MONITOR_ROOT: ${{ github.workspace }}/tests/fixtures/configs/${{ matrix.project }}
+        with:
+          dry-run: 'true'
+          keepalive: 'false'
+      - name: Check outputs
+        env:
+          STATE: ${{ steps.monitor.outputs.state }}
+        run: |
+          echo "state=$STATE"
+          case "$STATE" in watching|approaching|ready|core_dropped|invalid) ;; *) echo "unexpected state"; exit 1;; esac

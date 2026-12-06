@@ -1,0 +1,8 @@
+/vendor/
+/composer.lock
+/.phpunit.cache/
+/tests/snapshots/*.actual.*
+/.phpstan.cache/
+/.php-cs-fixer.cache
+/.idea/
+/.phpunit.result.cache

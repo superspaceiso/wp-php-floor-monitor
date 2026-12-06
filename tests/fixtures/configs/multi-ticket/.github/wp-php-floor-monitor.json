@@ -1,0 +1,28 @@
+{
+  "floor": "7.4",
+  "next": "8.0",
+  "floor_sources": ["composer", "readme"],
+  "history_source": "local",
+  "ceiling": {
+    "version": "8.5",
+    "notice_above_percent": 1,
+    "ready_above_percent": 5,
+    "consecutive_weeks": 2
+  },
+  "tickets": [
+    {
+      "id": "drop-php",
+      "when": ["ready", "core_dropped"],
+      "title": "Drop PHP {{floor}} compatibility",
+      "template": ".github/wp-php-floor-monitor/drop-php.md",
+      "labels": ["php-floor:move"]
+    },
+    {
+      "id": "heads-up",
+      "when": ["approaching"],
+      "title": "PHP {{floor}} is under {{warn_below}}%: plan the move to {{next}}",
+      "template": ".github/wp-php-floor-monitor/heads-up.md",
+      "labels": ["planning"]
+    }
+  ]
+}

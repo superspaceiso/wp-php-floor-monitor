@@ -1,0 +1,33 @@
+# Runs the monitor on this repository every week, fetching WordPress.org once,
+# and publishes the full history as the shared feed projects read by default:
+# history.json on the monitor-data branch, and as a release asset.
+name: Publish shared history feed
+on:
+  schedule:
+    - cron: '23 3 * * 1'   # Mondays 03:23 UTC, before projects' default 06:17 run
+  workflow_dispatch:
+permissions:
+  contents: write
+  issues: write
+  actions: write
+concurrency:
+  group: publish-feed
+  cancel-in-progress: false
+jobs:
+  feed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        with:
+          config: .github/wp-php-floor-monitor.json
+      - name: Upload history.json as a release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh api "repos/$REPO/contents/history.json?ref=monitor-data" -H 'Accept: application/vnd.github.raw' > history.json
+          gh release view history-feed --repo "$REPO" >/dev/null 2>&1 \
+            || gh release create history-feed --repo "$REPO" --title 'Shared PHP usage history' --notes 'Updated weekly by the publish-feed workflow.' --latest=false
+          gh release upload history-feed history.json --repo "$REPO" --clobber
