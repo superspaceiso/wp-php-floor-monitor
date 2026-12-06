@@ -43,11 +43,6 @@ Where the spec was unclear, the code does the following. Each is easy to change.
 
 ## Not done yet
 
-- Third-party actions are referenced by tag and need pinning to full commit SHAs
-  before `v1`: `shivammathur/setup-php` (in `action.yml` and `ci.yml`, marked
-  TODO), `actions/upload-artifact` (twice in `action.yml`, marked TODO) and
-  `actions/checkout` (in `ci.yml`, `publish-feed.yml` and the example workflow,
-  not yet marked).
 - Reading the data artifact back is tested against an in-memory GitHub only; the
   real `gh api .../zip` download (it follows a redirect to blob storage) needs
   checking on a repository whose data branch push is refused.
