@@ -1,5 +1,5 @@
 {
-  "name": "monitor-data: no force-push or deletion",
+  "name": "monitor-data: CI writes only",
   "target": "branch",
   "enforcement": "active",
   "conditions": {
@@ -10,7 +10,10 @@
   },
   "rules": [
     { "type": "deletion" },
-    { "type": "non_fast_forward" }
+    { "type": "non_fast_forward" },
+    { "type": "update", "parameters": { "update_allows_fetch_and_merge": false } }
   ],
-  "bypass_actors": []
+  "bypass_actors": [
+    { "actor_id": 0, "actor_type": "Integration", "bypass_mode": "always" }
+  ]
 }
