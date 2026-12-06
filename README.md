@@ -1,3 +1,5 @@
+*I created this workflow as a bit of an experiment to see what I could create for CI pipelines using GitHub Actions and Claude Code. I'm not sure if it's useful to anyone else.*
+
 # WordPress PHP floor monitor
 
 A reusable GitHub Action for WordPress plugins, themes and libraries. Every week it
