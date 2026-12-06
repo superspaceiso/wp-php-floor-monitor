@@ -44,12 +44,15 @@ Where the spec was unclear, the code does the following. Each is easy to change.
 ## Not done yet
 
 - Third-party actions are referenced by tag and need pinning to full commit SHAs
-  before `v1`: `shivammathur/setup-php` (in `action.yml` and `ci.yml`, marked
-  TODO), `actions/upload-artifact` (twice in `action.yml`, marked TODO) and
-  `actions/checkout` (in `ci.yml`, `publish-feed.yml` and the example workflow,
-  not yet marked).
+  before `v1`: `shivammathur/setup-php` (in `action.yml` and twice in `ci.yml`,
+  marked TODO), `actions/upload-artifact` (twice in `action.yml`, marked TODO),
+  `actions/create-github-app-token` (in `publish-feed.yml`, marked TODO) and
+  `actions/checkout` (three times in `ci.yml`, in `publish-feed.yml` and in the
+  example workflow, not yet marked).
 - Reading the data artifact back is tested against an in-memory GitHub only; the
   real `gh api .../zip` download (it follows a redirect to blob storage) needs
   checking on a repository whose data branch push is refused.
-- `yourvendor` is a placeholder in `action.yml`, `composer.json`, the default
-  feed URL and the example workflow.
+- The rulesets and the feed GitHub App are set up by hand (see
+  [`.github/rulesets/README.md`](.github/rulesets/README.md)). Until
+  `FEED_APP_ID` is set and `monitor-data.json` is imported, `publish-feed.yml`
+  writes with the workflow token and `monitor-data` isn't limited to CI.
