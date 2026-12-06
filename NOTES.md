@@ -20,26 +20,24 @@ Where the spec was unclear, the code does the following. Each is easy to change.
 6. **Shared feed.** `history_feed_url` is a new optional config field (not in the
    spec's config block) so the feed location isn't hard-coded. With the feed, the
    reading for the count is the feed's latest week, so a project can't count a
-   week twice if the feed hasn't updated yet.
+   week twice if the feed hasn't updated yet. If the feed is unreachable or more
+   than 10 days old, the run fetches WordPress.org directly instead.
 7. **Chart URL.** The issue links to
    `https://github.com/<repo>/raw/<data_branch>/php-floor.svg?v=<date>`. This
    needs checking on a real repository (private repositories in particular).
 8. **Keepalive** uses the REST endpoint `PUT /actions/workflows/<file>/enable`,
    which is what `gh workflow enable` calls.
-9. **Writes and the pinned issue.** Every write uses `gh api --input <file>`; titles never reach a
-   command line. Pinning the tracking issue uses the GraphQL `pinIssue`
+9. **Writes and the pinned issue.** Every write uses `gh api --input <file>`;
+   titles never reach a command line. Pinning the tracking issue uses the GraphQL `pinIssue`
    mutation and only warns if it fails.
 
 ## Not done yet
 
-- PHP-CS-Fixer, PHPStan and Rector are configured but haven't been run yet: the
-  build environment couldn't download them from GitHub. Before the first push, run
-  `composer install`, then `composer cs:fix`, `composer rector` and
-  `composer phpstan`, and commit the fixes. If PHPStan reports findings you'd
-  rather adopt for now, run `composer phpstan:baseline` and enable the baseline
-  include in `phpstan.neon.dist`.
-- `shivammathur/setup-php` and `actions/upload-artifact` are referenced by tag
-  with a TODO; they need pinning to full commit SHAs before `v1`.
+- Third-party actions are referenced by tag and need pinning to full commit SHAs
+  before `v1`: `shivammathur/setup-php` (in `action.yml` and `ci.yml`, marked
+  TODO), `actions/upload-artifact` (in `action.yml`, marked TODO) and
+  `actions/checkout` (in `ci.yml`, `publish-feed.yml` and the example workflow,
+  not yet marked).
 - With `history_source: local` and a blocked data branch, the next run doesn't
   yet read the previous run's artifact back.
 - Fixtures under `tests/fixtures/php-floor/` have the endpoints' real shape but
