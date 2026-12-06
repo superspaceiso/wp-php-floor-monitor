@@ -36,7 +36,7 @@ final class MonitorTest extends TestCase
      * @param array<string, mixed> $configOverrides
      * @return array{exit: int, outputs: array<string, string>, summary: string}
      */
-    private function monitor(FakeGitHub $gh, string $date, string $stats = 'stats-php.json', string $core = 'version-check.json', array $configOverrides = ['history_source' => 'local'], string $root = self::BASELINE, bool $keepalive = true): array
+    private function monitor(FakeGitHub $gh, string $date, string $stats = 'stats-php-approaching.json', string $core = 'version-check.json', array $configOverrides = ['history_source' => 'local'], string $root = self::BASELINE, bool $keepalive = true): array
     {
         $raw = json_decode((string) file_get_contents($root . '/.github/wp-php-floor-monitor.json'), true);
         $config = Config::fromArray(array_replace($raw, $configOverrides));
@@ -86,6 +86,17 @@ final class MonitorTest extends TestCase
         $this->assertStringStartsWith('<svg', $gh->branches['monitor-data']['php-floor.svg']);
         $this->assertSame(['php-floor.yml'], $gh->enabledWorkflows);
         $this->assertStringContainsString('Keepalive last succeeded: 2026-12-07', (string) $t['body']);
+    }
+
+    public function testRecordedWordPressOrgResponsesRunEndToEnd(): void
+    {
+        $gh = new FakeGitHub();
+        $result = $this->monitor($gh, '2026-12-07', 'stats-php.json', 'version-check.json');
+
+        $this->assertSame(0, $result['exit']);
+        $this->assertSame('watching', $result['outputs']['state']);
+        $this->assertSame('18.9', $result['outputs']['share']);
+        $this->assertSame('[]', $result['outputs']['tickets-opened']);
     }
 
     public function testBaselineTicketOpensAfterTwoWeeksBelowFiveAndOnlyOnce(): void

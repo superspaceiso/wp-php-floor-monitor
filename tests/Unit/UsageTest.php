@@ -16,7 +16,10 @@ final class UsageTest extends TestCase
     public function testShareIncludesEveryVersionAtOrBelowTheFloor(): void
     {
         $dist = Usage::validateStats(json_decode((string) file_get_contents(self::FIXTURES . 'stats-php.json'), true));
-        // 5.6 + 7.0 + 7.1 + 7.2 + 7.3 + 7.4 = 8.6 of 100
+        // Recorded data: 4.4 through 7.4 add up to 18.9, out of a total of 99.998.
+        $this->assertEqualsWithDelta(18.9 / 99.998 * 100, Usage::shareAtOrBelow($dist, '7.4'), 0.0001);
+        // The synthetic approaching-week data: 5.6 + 7.0 + 7.1 + 7.2 + 7.3 + 7.4 = 8.6 of 100.
+        $dist = Usage::validateStats(json_decode((string) file_get_contents(self::FIXTURES . 'stats-php-approaching.json'), true));
         $this->assertEqualsWithDelta(8.6, Usage::shareAtOrBelow($dist, '7.4'), 0.0001);
     }
 
@@ -86,7 +89,8 @@ final class UsageTest extends TestCase
         $data = json_decode((string) file_get_contents(self::FIXTURES . 'version-check-core-8.0.json'), true);
         $this->assertSame('8.0', Usage::coreMinimum($data));
         $data = json_decode((string) file_get_contents(self::FIXTURES . 'version-check.json'), true);
-        $this->assertSame('7.2', Usage::coreMinimum($data));
+        // Recorded data: offers range from 5.2.4 to 7.4.
+        $this->assertSame('7.4', Usage::coreMinimum($data));
     }
 
     public function testCoreMinimumMissingField(): void

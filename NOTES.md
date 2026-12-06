@@ -40,8 +40,5 @@ Where the spec was unclear, the code does the following. Each is easy to change.
   not yet marked).
 - With `history_source: local` and a blocked data branch, the next run doesn't
   yet read the previous run's artifact back.
-- Fixtures under `tests/fixtures/php-floor/` have the endpoints' real shape but
-  synthetic values: WordPress.org wasn't reachable from the build environment.
-  Re-record with `bin/record-fixtures.sh`.
 - `yourvendor` is a placeholder in `action.yml`, `composer.json`, the default
   feed URL and the example workflow.
