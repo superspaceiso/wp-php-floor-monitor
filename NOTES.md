@@ -40,5 +40,3 @@ Where the spec was unclear, the code does the following. Each is easy to change.
   not yet marked).
 - With `history_source: local` and a blocked data branch, the next run doesn't
   yet read the previous run's artifact back.
-- `yourvendor` is a placeholder in `action.yml`, `composer.json`, the default
-  feed URL and the example workflow.
