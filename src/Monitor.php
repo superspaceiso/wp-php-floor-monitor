@@ -4,10 +4,6 @@ declare(strict_types=1);
 
 namespace WpPhpFloorMonitor;
 
-use WpPhpFloorMonitor\Chart\ChartData;
-use WpPhpFloorMonitor\Chart\PhpUsageChartBuilder;
-use WpPhpFloorMonitor\Chart\SvgRenderer;
-
 /**
  * Runs one weekly check. The I/O lives in WordPressOrg and GitHub; everything
  * else is calls into the pure classes.
@@ -18,7 +14,6 @@ use WpPhpFloorMonitor\Chart\SvgRenderer;
 final class Monitor
 {
     public const string HISTORY_FILE = 'history.json';
-    public const string CHART_FILE = 'php-floor.svg';
     private const int INVALID_ALERT_WEEKS = 3;
 
     /** @var list<string> */
@@ -107,8 +102,8 @@ final class Monitor
         $history->trim($this->config->historyWeeks());
         $this->suggestCeiling($history, $dist);
 
-        // 7. Chart and history to the data branch in one commit, before the issue links to it.
-        $chartUrl = $this->publish($history, $floor, $today);
+        // 7. Save the history to the data branch.
+        $this->publish($history, $today);
 
         // Make sure the tracking issue exists so tickets can link to it. It's created
         // with the state block, so it's recognised even if this run stops early.
@@ -117,6 +112,7 @@ final class Monitor
             $this->ensureLabels($this->config->trackingIssue()['labels']);
             $created = $this->github->createIssue($trackingTitle, "Setting up…\n\n" . $state->toComment() . "\n", $this->config->trackingIssue()['labels']);
             $tracking = ['number' => $created['number'], 'node_id' => $created['node_id'], 'body' => '', 'title' => $trackingTitle];
+
             if ($this->config->trackingIssue()['pin'] && $created['node_id'] !== '') {
                 try {
                     $this->github->pinIssue($created['node_id']);
@@ -126,6 +122,11 @@ final class Monitor
             }
         }
 
+        // The chart lives in the tracking issue, so that is where chart_url points.
+        $chartUrl = $tracking['number'] > 0
+            ? rtrim($this->options['server_url'], '/') . "/{$this->github->repo()}/issues/{$tracking['number']}"
+            : null;
+
         // 8. Tickets.
         $trigger = Report::floorTrigger($floorState, $floor, $share, $coreMin, $this->config->readyBelow(), $this->config->warnBelow(), $weeksBelow, $this->recentShares($history, $floor, $readingWeek));
         $values = [
@@ -133,8 +134,8 @@ final class Monitor
             'next' => $this->config->next() ?? 'the next version',
             'share' => $share === null ? 'unknown' : Markdown::percent($share),
             'weeks_below' => (string) $weeksBelow,
-            'ready_below' => ChartData::num($this->config->readyBelow()),
-            'warn_below' => ChartData::num($this->config->warnBelow()),
+            'ready_below' => Markdown::num($this->config->readyBelow()),
+            'warn_below' => Markdown::num($this->config->warnBelow()),
             'core_min' => $coreMin ?? 'unknown',
             'state' => Rules::LABELS[$floorState],
             'trigger' => $trigger,
@@ -204,7 +205,15 @@ final class Monitor
             $ticketList[] = ['issue' => $record['issue'], 'id' => strstr($key, '@', true), 'scope' => substr((string) strstr($key, '@'), 1)];
         }
         $body = Report::trackingBody([
-            'chart_url' => $chartUrl,
+            'chart' => MermaidChart::render(
+                $history,
+                $floor,
+                $this->config->next(),
+                $this->config->showNext(),
+                $this->config->readyBelow(),
+                $this->config->warnBelow(),
+                $ceiling,
+            ),
             'floor' => $floor,
             'state' => $floorState,
             'share' => $share,
@@ -311,35 +320,21 @@ final class Monitor
     }
 
     /**
-     * Commit the chart and history. If the push is refused the run carries on,
+     * Commit the history. If the push is refused the run carries on,
      * so the tracking issue still updates, but fails at the end: the history is
      * the source of truth, so a week that isn't saved doesn't count.
      */
-    private function publish(History $history, string $floor, string $today): ?string
+    private function publish(History $history, string $today): void
     {
-        $ceiling = $this->config->ceilingConfig();
-        $chart = (new PhpUsageChartBuilder())->build(
-            $history,
-            $floor,
-            $this->config->next(),
-            $this->config->showNext(),
-            $this->config->readyBelow(),
-            $this->config->warnBelow(),
-            $ceiling,
-        );
-        $svg = (new SvgRenderer())->render($chart);
         $branch = $this->config->dataBranch();
         try {
-            $this->github->commitFiles($branch, [self::CHART_FILE => $svg, self::HISTORY_FILE => $history->toJson()], "Update PHP usage history ({$today})");
+            $this->github->commitFiles($branch, [self::HISTORY_FILE => $history->toJson()], "Update PHP usage history ({$today})");
         } catch (GitHubException $e) {
             $this->errors[] = "Could not save the history to the `{$branch}` branch: {$e->getMessage()}. "
                 . 'If a repository rule protects it, let this workflow push to it or set data_branch to a branch it can write.';
             $this->notes[] = "This week's reading couldn't be saved: pushing to the `{$branch}` branch failed ("
                 . Markdown::escape($e->getMessage()) . '). It does not count towards the weeks below until the branch accepts it.';
-            return null;
         }
-        $server = rtrim($this->options['server_url'], '/');
-        return "{$server}/{$this->github->repo()}/raw/{$branch}/" . self::CHART_FILE . "?v={$today}";
     }
 
     private function keepalive(RunState $state, string $today): void

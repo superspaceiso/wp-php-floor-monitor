@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use WpPhpFloorMonitor\Config;
 use WpPhpFloorMonitor\ConfigException;
 use WpPhpFloorMonitor\History;
+use WpPhpFloorMonitor\MermaidChart;
 use WpPhpFloorMonitor\Report;
 use WpPhpFloorMonitor\Rules;
 use WpPhpFloorMonitor\RunState;
@@ -30,7 +31,7 @@ final class ReportTest extends TestCase
         $s = new RunState();
         $s->floor = '7.4';
         $body = Report::trackingBody([
-            'chart_url' => 'https://github.com/acme/plugin/raw/monitor-data/php-floor.svg?v=2026-12-07',
+            'chart' => MermaidChart::render($h, '7.4', '8.0', true, 5, 10),
             'floor' => '7.4', 'state' => 'approaching', 'share' => 8.6, 'core_min' => '7.4', 'today' => '2026-12-07',
             'ready_below' => 5.0, 'consecutive' => 0, 'ceiling' => null, 'ceiling_share' => null, 'ceiling_state' => null,
             'keepalive_ok' => '2026-12-07', 'notes' => [], 'history_table' => $h->table(12, '7.4'),

@@ -28,9 +28,15 @@ Where the spec was unclear, the code does the following. Each is easy to change.
    reading is the feed's latest week. If the feed is unreachable or more than 10
    days old, the run fetches WordPress.org directly instead. The feed is published
    by `bin/publish-feed.php`, which reads only WordPress.org.
-7. **Chart URL.** The issue links to
-   `https://github.com/<repo>/raw/<data_branch>/php-floor.svg?v=<date>`. This
-   needs checking on a real repository (private repositories in particular).
+7. **Chart.** The tracking issue body holds a Mermaid `xychart-beta` block,
+   which GitHub renders in place, so it works in private repositories and nothing
+   is published but `history.json`. It shows the last 52 weeks with data (Mermaid
+   can't draw gaps or a legend, so no-data weeks are left out and a key follows
+   the chart). Beyond 13 weeks only months are labelled; other weeks get
+   zero-width-space labels, since Mermaid trims whitespace and merges equal
+   labels. `chart_url` and the `chart-url` output are the tracking issue's URL.
+   Data branches from older versions keep a stale `php-floor.svg`; it can be
+   deleted.
 8. **Keepalive** uses the REST endpoint `PUT /actions/workflows/<file>/enable`.
 9. **GitHub API.** Calls go straight to the REST API with curl and a JSON body;
    titles never reach a command line. Pinning the tracking issue uses the GraphQL

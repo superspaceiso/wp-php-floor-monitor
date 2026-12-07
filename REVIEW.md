@@ -36,7 +36,7 @@ The simplifications were done first, then the fixes that were still needed.
 | S1 Dedicated feed publisher | Done. `bin/publish-feed.php` / `FeedPublisher` reads only WordPress.org; release step removed; the workflow needs only `contents: write` |
 | S2 Artifact fallback | Removed (`Zip`, artifact listing/download, `History::merge`, the data artifact step). A refused push fails the run |
 | S3 Counts from history | Done. `History::streak()` / `invalidStreak()`; `RunState` keeps only floor, tickets and keepalive |
-| S4 Chart | Trimmed only (series limit, spare colours, `extraEvents`). Switching to Mermaid isn't done yet |
+| S4 Chart | Done: `src/Chart/` replaced by `src/MermaidChart.php`, a Mermaid xychart in the tracking issue body. Only `history.json` is published; `chart-url` is the tracking issue URL |
 | S5 Floor/ceiling as one rule | Not done (would change the config format) |
 | S6 Ticket lifecycle | Done. Opened once, never touched again; `snooze_weeks` deprecated with a warning |
 | S7 curl instead of `gh` | Done. Real status codes and messages, no subprocesses |

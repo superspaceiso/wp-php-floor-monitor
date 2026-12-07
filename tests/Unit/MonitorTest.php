@@ -91,14 +91,16 @@ final class MonitorTest extends TestCase
         $this->assertSame('approaching', $result['outputs']['state']);
         $this->assertSame('8.6', $result['outputs']['share']);
         $this->assertSame('[]', $result['outputs']['tickets-opened']);
-        $this->assertStringContainsString('/acme/plugin/raw/monitor-data/php-floor.svg?v=2026-12-07', $result['outputs']['chart-url']);
+        $this->assertSame('https://github.com/acme/plugin/issues/1', $result['outputs']['chart-url']);
 
         $t = $this->tracking($gh);
         $this->assertSame('PHP 7.4 usage tracker', $t['title']);
         $this->assertStringContainsString('Current state: **Approaching** — PHP 7.4 and older on 8.6% of WordPress sites', (string) $t['body']);
         $this->assertStringContainsString('<!-- wp-php-floor-monitor-state ', (string) $t['body']);
         $this->assertArrayHasKey('history.json', $gh->branches['monitor-data']);
-        $this->assertStringStartsWith('<svg', $gh->branches['monitor-data']['php-floor.svg']);
+        $this->assertStringStartsWith("```mermaid\n", (string) $t['body']);
+        $this->assertStringContainsString("\nxychart-beta\n", (string) $t['body']);
+        $this->assertArrayNotHasKey('php-floor.svg', $gh->branches['monitor-data']);
         $this->assertSame(['php-floor.yml'], $gh->enabledWorkflows);
         $this->assertStringContainsString('Keepalive last succeeded: 2026-12-07', (string) $t['body']);
     }
@@ -260,7 +262,6 @@ final class MonitorTest extends TestCase
         $r = $this->monitor($gh, '2026-12-07', 'stats-php-ready.json');
         $this->assertSame(1, $r['exit']);
         $this->assertStringContainsString('Could not save the history to the `monitor-data` branch', $r['errors'][0]);
-        $this->assertSame('', $r['outputs']['chart-url']);
         $this->assertStringContainsString("This week's reading couldn't be saved", (string) $this->tracking($gh)['body']);
 
         // Week one was never saved, so week two is only the first week below.

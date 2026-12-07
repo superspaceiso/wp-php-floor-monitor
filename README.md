@@ -38,7 +38,7 @@ The workflow needs `contents: write` (data branch only), `issues: write` and
 | `state` | `watching`, `approaching`, `ready`, `core_dropped` or `invalid` |
 | `share` | Share on the floor or older, e.g. `4.6` |
 | `tickets-opened` | JSON array of issue numbers opened this run |
-| `chart-url` | URL of the SVG on the data branch |
+| `chart-url` | URL of the tracking issue, where the chart is |
 
 ## States
 
@@ -121,7 +121,7 @@ summary; that week is kept when the feed comes back.
 
 With `history_source: "local"`, every run fetches WordPress.org itself.
 
-Either way, each project keeps its own `history.json` and chart on `data_branch`.
+Either way, each project keeps its own `history.json` on `data_branch`.
 That history is the source of truth: the weeks counted towards `ready` are worked
 out from it on every run, so a rerun can never count a week twice. If the push to
 `data_branch` is refused (for example by a repository rule), the tracking issue
@@ -159,7 +159,7 @@ To define your own, add entries to `tickets`:
   the matching baseline template is used.
 - Placeholders available in titles and templates: `floor`, `next`, `share`,
   `weeks_below`, `ready_below`, `warn_below`, `core_min`, `state`, `trigger`,
-  `date`, `tracking_issue`, `chart_url`, `history_table`. Ceiling tickets also get
+  `date`, `tracking_issue`, `chart_url` (the tracking issue URL), `history_table`. Ceiling tickets also get
   `ceiling` and `ceiling_share`.
 
 Each ticket is opened once for a floor (or ceiling) and never reopened or commented
@@ -196,7 +196,7 @@ src/WordPressOrg.php, Http.php  the two endpoints and the shared feed
 src/FixtureHttp.php           HTTP stand-in that serves recorded fixtures
 src/GitHub.php                small GitHub REST client (curl)
 src/*Exception.php            config, GitHub and invalid-data errors
-src/Chart/                    chart model, SVG renderer, theme, PHP usage builder
+src/MermaidChart.php          usage chart for the tracking issue, as a Mermaid xychart
 templates/                    baseline ticket bodies
 examples/                     workflow and config to copy into a project
 tests/                        PHPUnit tests, fixtures and snapshots
