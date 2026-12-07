@@ -30,7 +30,7 @@ outputs:
     description: JSON array of issue numbers opened this run
     value: ${{ steps.monitor.outputs.tickets-opened }}
   chart-url:
-    description: URL of the SVG on the data branch
+    description: URL of the tracking issue, where the chart is
     value: ${{ steps.monitor.outputs.chart-url }}
 
 runs:

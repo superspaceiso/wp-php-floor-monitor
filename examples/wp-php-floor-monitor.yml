@@ -9,7 +9,7 @@ on:
         type: boolean
         default: false
 permissions:
-  contents: write   # history.json and chart on the monitor-data branch
+  contents: write   # history.json on the monitor-data branch
   issues: write     # tracking issue and tickets
   actions: write    # keepalive: re-enable this workflow
 concurrency:

@@ -20,6 +20,8 @@ code, `composer.json` or `Requires PHP` headers.
    ```
 
 3. Run the workflow once by hand with `dry_run: true` and read the job summary.
+   (`dry_run` is the example workflow's own input; it passes through to the
+   action's `dry-run` input.)
 
 The workflow needs `contents: write` (data branch only), `issues: write` and
 `actions: write` (keepalive). No personal access token is needed.
@@ -52,6 +54,11 @@ older:
 | `ready` | Share has been below `ready_below_percent` for `consecutive_weeks` weeks in a row |
 | `core_dropped` | WordPress core's own minimum PHP is above your floor |
 | `invalid` | WordPress.org returned no usable PHP stats this week |
+
+When more than one applies, the first match in this order wins: `core_dropped`,
+`invalid`, `ready`, `approaching`, `watching`. So `core_dropped` is reported even
+in a week with no usable stats, and a `ready` floor is never shown as
+`approaching`.
 
 A week counts once, even if the workflow is rerun. An invalid week neither advances
 nor resets the count.
@@ -86,6 +93,20 @@ ceiling's `consecutive_weeks`.
 Values shown are the defaults, except `floor`, `next`, `floor_sources` and
 `ceiling` (unset by default). Unknown fields, unknown `{{placeholders}}` and missing
 templates fail the run before anything is written.
+
+| Field | Meaning |
+| --- | --- |
+| `floor` | The minimum PHP version your project supports, e.g. `"7.4"` |
+| `next` | The version you'd move to. Optional; templates say "the next version" without it |
+| `ready_below_percent`, `warn_below_percent`, `consecutive_weeks` | Thresholds for the floor states above |
+| `history_weeks` | How many weeks `history.json` keeps; older weeks are dropped |
+| `table_weeks` | How many recent weeks the `{{history_table}}` placeholder shows |
+| `show_next` | Also draw a "`next` or older" line on the chart |
+| `data_branch` | Branch that holds this project's `history.json` |
+| `history_source`, `history_feed_url` | Where weekly readings come from; see below |
+| `tracking_issue` | Title, labels (used to find the issue again) and whether to pin it |
+| `ceiling` | An optional newer version to watch rising; see [States](#states) |
+| `tickets` | Your own tickets; see [Tickets](#tickets) |
 
 ### Floor sources
 
@@ -159,8 +180,8 @@ To define your own, add entries to `tickets`:
   the matching baseline template is used.
 - Placeholders available in titles and templates: `floor`, `next`, `share`,
   `weeks_below`, `ready_below`, `warn_below`, `core_min`, `state`, `trigger`,
-  `date`, `tracking_issue`, `chart_url` (the tracking issue URL), `history_table`. Ceiling tickets also get
-  `ceiling` and `ceiling_share`.
+  `date`, `tracking_issue`, `chart_url` (the tracking issue URL) and
+  `history_table`. Ceiling tickets also get `ceiling` and `ceiling_share`.
 
 Each ticket is opened once for a floor (or ceiling) and never reopened or commented
 on again, so closing it, as completed or not planned, is final. When the floor moves,
@@ -206,7 +227,9 @@ tests/                        PHPUnit tests, fixtures, snapshots, and fakes for 
 .github/workflows/            CI and the shared feed publisher
 .github/rulesets/             branch rulesets to import, and the feed GitHub App setup
 .github/CODEOWNERS            required reviewer for main
+.github/dependabot.yml        weekly updates for the pinned GitHub Actions
 NOTES.md                      implementation notes, assumptions and open items
+REVIEW.md                     open items from the adversarial code review
 rector.php, phpstan.neon.dist, .php-cs-fixer.dist.php, phpunit.xml.dist   dev tooling
 ```
 
