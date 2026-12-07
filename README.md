@@ -229,7 +229,6 @@ tests/                        PHPUnit tests, fixtures, snapshots, and fakes for 
 .github/CODEOWNERS            required reviewer for main
 .github/dependabot.yml        weekly updates for the pinned GitHub Actions
 NOTES.md                      implementation notes, assumptions and open items
-REVIEW.md                     open items from the adversarial code review
 rector.php, phpstan.neon.dist, .php-cs-fixer.dist.php, phpunit.xml.dist   dev tooling
 ```
 
