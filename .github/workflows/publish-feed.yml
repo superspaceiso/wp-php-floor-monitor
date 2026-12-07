@@ -36,4 +36,5 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
           FEED_BRANCH: monitor-data
+          FEED_APP: ${{ steps.app-token.outcome == 'success' }}
         run: php bin/publish-feed.php
