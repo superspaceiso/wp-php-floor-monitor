@@ -14,26 +14,26 @@ final class ConfigTest extends TestCase
     public function testDefaultsApplied(): void
     {
         $c = Config::fromArray(['floor' => '7.4']);
-        $this->assertSame('7.4', $c->floor());
-        $this->assertEqualsWithDelta(5.0, $c->readyBelow(), PHP_FLOAT_EPSILON);
-        $this->assertEqualsWithDelta(10.0, $c->warnBelow(), PHP_FLOAT_EPSILON);
-        $this->assertSame(2, $c->consecutiveWeeks());
-        $this->assertSame([], $c->deprecations());
-        $this->assertSame(104, $c->historyWeeks());
-        $this->assertSame(12, $c->tableWeeks());
-        $this->assertSame('monitor-data', $c->dataBranch());
-        $this->assertSame('shared', $c->historySource());
-        $this->assertSame(['php-floor:tracking'], $c->trackingIssue()['labels']);
-        $this->assertTrue($c->trackingIssue()['pin']);
-        $this->assertSame([], $c->tickets());
-        $this->assertNull($c->ceilingConfig());
+        $this->assertSame('7.4', $c->floor);
+        $this->assertEqualsWithDelta(5.0, $c->readyBelow, PHP_FLOAT_EPSILON);
+        $this->assertEqualsWithDelta(10.0, $c->warnBelow, PHP_FLOAT_EPSILON);
+        $this->assertSame(2, $c->consecutiveWeeks);
+        $this->assertSame([], $c->deprecations);
+        $this->assertSame(104, $c->historyWeeks);
+        $this->assertSame(12, $c->tableWeeks);
+        $this->assertSame('monitor-data', $c->dataBranch);
+        $this->assertSame('shared', $c->historySource);
+        $this->assertSame(['php-floor:tracking'], $c->trackingIssue['labels']);
+        $this->assertTrue($c->trackingIssue['pin']);
+        $this->assertSame([], $c->tickets);
+        $this->assertNull($c->ceiling);
     }
 
     public function testSpecExampleConfigLoads(): void
     {
         $c = Config::fromFile(__DIR__ . '/../fixtures/configs/multi-ticket/.github/wp-php-floor-monitor.json');
-        $this->assertCount(2, $c->tickets());
-        $ceiling = $c->ceilingConfig();
+        $this->assertCount(2, $c->tickets);
+        $ceiling = $c->ceiling;
         $this->assertNotNull($ceiling);
         $this->assertSame('8.5', $ceiling['version']);
     }
@@ -41,14 +41,14 @@ final class ConfigTest extends TestCase
     public function testSnoozeWeeksIsDeprecatedNotRejected(): void
     {
         $c = Config::fromArray(['floor' => '7.4', 'snooze_weeks' => 4]);
-        $this->assertStringContainsString('snooze_weeks is no longer used', $c->deprecations()[0]);
-        $this->assertSame('feeds/php', Config::fromArray(['floor' => '7.4', 'data_branch' => 'feeds/php'])->dataBranch());
+        $this->assertStringContainsString('snooze_weeks is no longer used', $c->deprecations[0]);
+        $this->assertSame('feeds/php', Config::fromArray(['floor' => '7.4', 'data_branch' => 'feeds/php'])->dataBranch);
     }
 
     public function testFloorOptionalWithSources(): void
     {
         $c = Config::fromArray(['floor_sources' => ['composer', 'plugin_header:my-plugin.php', 'readme']]);
-        $this->assertNull($c->floor());
+        $this->assertNull($c->floor);
     }
 
     /** @return iterable<string, array{array<string, mixed>, string}> */

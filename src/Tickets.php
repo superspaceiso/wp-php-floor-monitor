@@ -40,8 +40,8 @@ final class Tickets
      */
     public function __construct(Config $config, string $projectRoot, string $actionRoot)
     {
-        $configured = $config->tickets();
-        $hasCeiling = $config->ceilingConfig() !== null;
+        $configured = $config->tickets;
+        $hasCeiling = $config->ceiling !== null;
 
         $hasFloorTicket = false;
         $hasCeilingTicket = false;
@@ -83,7 +83,7 @@ final class Tickets
             $this->definitions[] = $t;
         }
 
-        Template::assertKnown($config->trackingIssue()['title'], Template::FLOOR_PLACEHOLDERS, 'tracking_issue.title');
+        Template::assertKnown($config->trackingIssue['title'], Template::FLOOR_PLACEHOLDERS, 'tracking_issue.title');
     }
 
     /** @return list<array<string, mixed>> */

@@ -55,10 +55,31 @@ final class Config
     private const array TICKET_FIELDS = ['id', 'when', 'title', 'template', 'labels', 'assignees', 'milestone'];
 
     /**
-     * @param array<string, mixed> $values
-     * @param list<string> $deprecations
+     * @param list<string> $floorSources
+     * @param array{title: string, labels: list<string>, pin: bool} $trackingIssue
+     * @param array{version: string, notice_above_percent: int|float, ready_above_percent: int|float, consecutive_weeks: int}|null $ceiling
+     * @param list<array{id: string, when: list<string>, title: string, template: ?string, labels: list<string>, assignees: list<string>, milestone: ?string}> $tickets
+     * @param list<string> $deprecations messages for deprecated fields the config still sets
      */
-    private function __construct(private array $values, private readonly array $deprecations = []) {}
+    private function __construct(
+        /** Configured floor, or null when it comes only from floor_sources. */
+        public readonly ?string $floor,
+        public readonly ?string $next,
+        public readonly float $readyBelow,
+        public readonly float $warnBelow,
+        public readonly int $consecutiveWeeks,
+        public readonly int $historyWeeks,
+        public readonly int $tableWeeks,
+        public readonly bool $showNext,
+        public readonly string $dataBranch,
+        public readonly string $historySource,
+        public readonly string $historyFeedUrl,
+        public readonly array $floorSources,
+        public readonly array $trackingIssue,
+        public readonly ?array $ceiling,
+        public readonly array $tickets,
+        public readonly array $deprecations,
+    ) {}
 
     public static function fromFile(string $path): self
     {
@@ -151,7 +172,24 @@ final class Config
             $ids[$id] = true;
         }
 
-        return new self($v, $deprecations);
+        return new self(
+            floor: $v['floor'],
+            next: $v['next'],
+            readyBelow: (float) $v['ready_below_percent'],
+            warnBelow: (float) $v['warn_below_percent'],
+            consecutiveWeeks: $v['consecutive_weeks'],
+            historyWeeks: $v['history_weeks'],
+            tableWeeks: $v['table_weeks'],
+            showNext: $v['show_next'],
+            dataBranch: $v['data_branch'],
+            historySource: $v['history_source'],
+            historyFeedUrl: $v['history_feed_url'],
+            floorSources: $floorSources,
+            trackingIssue: $v['tracking_issue'],
+            ceiling: $v['ceiling'],
+            tickets: $v['tickets'],
+            deprecations: $deprecations,
+        );
     }
 
     /** Git's ref rules, for the characters a config should use. */
@@ -161,11 +199,6 @@ final class Config
             && !preg_match('#(^[-/.])|(/$)|(\.\.)|(//)|(/\.)|(\.lock$)|(\.lock/)|(\.$)#', $name);
     }
 
-    /** @return list<string> messages for deprecated fields the config still sets */
-    public function deprecations(): array
-    {
-        return $this->deprecations;
-    }
 
     /** @return array{title: string, labels: list<string>, pin: bool} */
     private static function parseTrackingIssue(mixed $raw): array
@@ -298,90 +331,5 @@ final class Config
                 throw new ConfigException("{$name} must be a list of non-empty strings");
             }
         }
-    }
-
-    public function get(string $key): mixed
-    {
-        return $this->values[$key];
-    }
-
-    /** Configured floor, or null when it comes only from floor_sources. */
-    public function floor(): ?string
-    {
-        return $this->values['floor'];
-    }
-
-    public function next(): ?string
-    {
-        return $this->values['next'];
-    }
-
-    public function readyBelow(): float
-    {
-        return (float) $this->values['ready_below_percent'];
-    }
-
-    public function warnBelow(): float
-    {
-        return (float) $this->values['warn_below_percent'];
-    }
-
-    public function consecutiveWeeks(): int
-    {
-        return $this->values['consecutive_weeks'];
-    }
-
-    public function historyWeeks(): int
-    {
-        return $this->values['history_weeks'];
-    }
-
-    public function tableWeeks(): int
-    {
-        return $this->values['table_weeks'];
-    }
-
-    public function showNext(): bool
-    {
-        return $this->values['show_next'];
-    }
-
-    public function dataBranch(): string
-    {
-        return $this->values['data_branch'];
-    }
-
-    public function historySource(): string
-    {
-        return $this->values['history_source'];
-    }
-
-    public function historyFeedUrl(): string
-    {
-        return $this->values['history_feed_url'];
-    }
-
-    /** @return list<string> */
-    public function floorSources(): array
-    {
-        return $this->values['floor_sources'];
-    }
-
-    /** @return array{title: string, labels: list<string>, pin: bool} */
-    public function trackingIssue(): array
-    {
-        return $this->values['tracking_issue'];
-    }
-
-    /** @return array{version: string, notice_above_percent: int|float, ready_above_percent: int|float, consecutive_weeks: int}|null */
-    public function ceilingConfig(): ?array
-    {
-        return $this->values['ceiling'];
-    }
-
-    /** @return list<array{id: string, when: list<string>, title: string, template: ?string, labels: list<string>, assignees: list<string>, milestone: ?string}> */
-    public function tickets(): array
-    {
-        return $this->values['tickets'];
     }
 }

@@ -23,9 +23,6 @@ final class Monitor
     /** @var list<string> */
     private array $errors = [];
 
-    /**
-     * @param array{dry_run: bool, keepalive: bool, workflow_ref: ?string, artifact_dir: string, server_url: string} $options
-     */
     public function __construct(
         private readonly Config $config,
         private readonly Tickets $tickets,
@@ -33,7 +30,7 @@ final class Monitor
         private readonly WordPressOrg $wporg,
         private readonly GitHub $github,
         private readonly \DateTimeImmutable $now,
-        private array $options,
+        private readonly Options $options,
     ) {}
 
     /**
@@ -43,23 +40,24 @@ final class Monitor
     {
         $today = $this->now->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d');
         $thisWeek = Week::key($this->now);
-        foreach ($this->config->deprecations() as $message) {
+        foreach ($this->config->deprecations as $message) {
             $this->warnings[] = $message;
         }
 
         // 1. Floor: declared values must agree with each other and with config.
-        $declared = $this->floorSources->read($this->config->floorSources());
-        $floor = FloorSources::agree($declared, $this->config->floor());
-        $branch = $this->config->dataBranch();
+        $declared = $this->floorSources->read($this->config->floorSources);
+        $floor = FloorSources::agree($declared, $this->config->floor);
+        $branch = $this->config->dataBranch;
         if ($branch === $this->github->defaultBranch()) {
             throw new ConfigException("data_branch \"{$branch}\" is the repository's default branch; pick a branch used only for the monitor's data");
         }
 
         // 2. Data: shared feed, or WordPress.org directly.
-        [$readingWeek, $dist, $coreMin, $source, $fetchError, $feed] = $this->fetch($thisWeek);
+        $reading = $this->fetch($thisWeek);
+        $readingWeek = $reading->week;
 
         // 3. Tracking issue, run state and this project's history.
-        $tracking = $this->github->findTrackingIssue($this->config->trackingIssue()['labels'][0]);
+        $tracking = $this->github->findTrackingIssue($this->config->trackingIssue['labels'][0]);
         $state = RunState::fromIssueBody($tracking['body'] ?? null);
         if ($state->rebuilt) {
             $this->notes[] = 'The hidden run state was missing or unreadable, so it was rebuilt. Week counts come from the history and are unaffected; tickets are found again by the marker in their bodies.';
@@ -71,17 +69,17 @@ final class Monitor
         $state->floor = $floor;
 
         // 5. History: one entry per week; a rerun replaces it, but no data never replaces a valid reading.
-        $history = $feed !== null ? History::mergeFeed($feed, $localHistory) : $localHistory;
-        $history->upsert($readingWeek, $floor, $coreMin, $dist, $this->now->format(DATE_ATOM), $source);
+        $history = $reading->feed !== null ? History::mergeFeed($reading->feed, $localHistory) : $localHistory;
+        $history->upsert($readingWeek, $floor, $reading->coreMin, $reading->dist, $this->now->format(DATE_ATOM), $reading->source);
         $entry = $history->find($readingWeek);
         $dist = $entry['dist'] ?? null;
         $coreMin = $entry['core_min'] ?? null;
 
         // 6. States, with the week counts derived from the history.
         $share = $dist === null ? null : Usage::shareAtOrBelow($dist, $floor);
-        $weeksBelow = $history->streak($readingWeek, fn(array $d): bool => Usage::shareAtOrBelow($d, $floor) < $this->config->readyBelow());
-        $floorState = Rules::floorState($share, $coreMin, $floor, $weeksBelow, $this->config->warnBelow(), $this->config->consecutiveWeeks());
-        $ceiling = $this->config->ceilingConfig();
+        $weeksBelow = $history->streak($readingWeek, fn(array $d): bool => Usage::shareAtOrBelow($d, $floor) < $this->config->readyBelow);
+        $floorState = Rules::floorState($share, $coreMin, $floor, $weeksBelow, $this->config->warnBelow, $this->config->consecutiveWeeks);
+        $ceiling = $this->config->ceiling;
         $ceilingShare = null;
         $ceilingState = null;
         $weeksAbove = 0;
@@ -91,7 +89,7 @@ final class Monitor
             $ceilingState = Rules::ceilingState($ceilingShare, $weeksAbove, $ceiling);
         }
         if ($dist === null) {
-            $this->notes[] = 'No data this week (' . Markdown::escape((string) $fetchError) . '). The count neither advances nor resets.';
+            $this->notes[] = 'No data this week (' . Markdown::escape((string) $reading->error) . '). The count neither advances nor resets.';
         }
         $invalidWeeks = $history->invalidStreak($readingWeek);
         if ($invalidWeeks >= self::INVALID_ALERT_WEEKS) {
@@ -99,7 +97,7 @@ final class Monitor
             $this->notes[] = "No valid data for {$invalidWeeks} weeks in a row. The workflow fails so maintainers are emailed.";
         }
         $history->annotate($readingWeek, $floor, $floorState);
-        $history->trim($this->config->historyWeeks());
+        $history->trim($this->config->historyWeeks);
         $this->suggestCeiling($history, $dist);
 
         // 7. Save the history to the data branch.
@@ -107,13 +105,13 @@ final class Monitor
 
         // Make sure the tracking issue exists so tickets can link to it. It's created
         // with the state block, so it's recognised even if this run stops early.
-        $trackingTitle = Template::render($this->config->trackingIssue()['title'], ['floor' => $floor], false);
+        $trackingTitle = Template::render($this->config->trackingIssue['title'], ['floor' => $floor], false);
         if ($tracking === null) {
-            $this->ensureLabels($this->config->trackingIssue()['labels']);
-            $created = $this->github->createIssue($trackingTitle, "Setting up…\n\n" . $state->toComment() . "\n", $this->config->trackingIssue()['labels']);
+            $this->ensureLabels($this->config->trackingIssue['labels']);
+            $created = $this->github->createIssue($trackingTitle, "Setting up…\n\n" . $state->toComment() . "\n", $this->config->trackingIssue['labels']);
             $tracking = ['number' => $created['number'], 'node_id' => $created['node_id'], 'body' => '', 'title' => $trackingTitle];
 
-            if ($this->config->trackingIssue()['pin'] && $created['node_id'] !== '') {
+            if ($this->config->trackingIssue['pin'] && $created['node_id'] !== '') {
                 try {
                     $this->github->pinIssue($created['node_id']);
                 } catch (GitHubException $e) {
@@ -128,25 +126,25 @@ final class Monitor
 
         // The chart lives in the tracking issue, so that is where chart_url points.
         $chartUrl = $tracking['number'] > 0
-            ? rtrim($this->options['server_url'], '/') . "/{$this->github->repo()}/issues/{$tracking['number']}"
+            ? rtrim($this->options->serverUrl, '/') . "/{$this->github->repo()}/issues/{$tracking['number']}"
             : null;
 
         // 8. Tickets.
-        $trigger = Report::floorTrigger($floorState, $floor, $share, $coreMin, $this->config->readyBelow(), $this->config->warnBelow(), $weeksBelow, $this->recentShares($history, $floor, $readingWeek));
+        $trigger = Report::floorTrigger($floorState, $floor, $share, $coreMin, $this->config->readyBelow, $this->config->warnBelow, $weeksBelow, $this->recentShares($history, $floor, $readingWeek));
         $values = [
             'floor' => $floor,
-            'next' => $this->config->next() ?? 'the next version',
+            'next' => $this->config->next ?? 'the next version',
             'share' => $share === null ? 'unknown' : Markdown::percent($share),
             'weeks_below' => (string) $weeksBelow,
-            'ready_below' => Markdown::num($this->config->readyBelow()),
-            'warn_below' => Markdown::num($this->config->warnBelow()),
+            'ready_below' => Markdown::num($this->config->readyBelow),
+            'warn_below' => Markdown::num($this->config->warnBelow),
             'core_min' => $coreMin ?? 'unknown',
             'state' => Rules::LABELS[$floorState],
             'trigger' => $trigger,
             'date' => $readingWeek,
             'tracking_issue' => $tracking['number'] > 0 ? '#' . $tracking['number'] : 'the tracking issue',
             'chart_url' => $chartUrl ?? '',
-            'history_table' => $history->table($this->config->tableWeeks(), $floor),
+            'history_table' => $history->table($this->config->tableWeeks, $floor),
             'ceiling' => $ceiling['version'] ?? '',
             'ceiling_share' => $ceilingShare === null ? 'unknown' : Markdown::percent($ceilingShare),
         ];
@@ -212,10 +210,10 @@ final class Monitor
             'chart' => MermaidChart::render(
                 $history,
                 $floor,
-                $this->config->next(),
-                $this->config->showNext(),
-                $this->config->readyBelow(),
-                $this->config->warnBelow(),
+                $this->config->next,
+                $this->config->showNext,
+                $this->config->readyBelow,
+                $this->config->warnBelow,
                 $ceiling,
             ),
             'floor' => $floor,
@@ -223,7 +221,7 @@ final class Monitor
             'share' => $share,
             'core_min' => $coreMin,
             'today' => $today,
-            'ready_below' => $this->config->readyBelow(),
+            'ready_below' => $this->config->readyBelow,
             'consecutive' => $weeksBelow,
             'ceiling' => $ceiling['version'] ?? null,
             'ceiling_share' => $ceilingShare,
@@ -252,18 +250,14 @@ final class Monitor
         ];
     }
 
-    /**
-     * @return array{0: string, 1: ?array<string, float>, 2: ?string, 3: string, 4: ?string, 5: ?History}
-     *         [reading week, distribution, core minimum, source, fetch error, feed]
-     */
-    private function fetch(string $thisWeek): array
+    private function fetch(string $thisWeek): Reading
     {
-        if ($this->config->historySource() === 'shared') {
-            $feed = $this->wporg->feed($this->config->historyFeedUrl(), $this->now);
+        if ($this->config->historySource === 'shared') {
+            $feed = $this->wporg->feed($this->config->historyFeedUrl, $this->now);
             if ($feed instanceof History) {
                 $latest = $feed->latest();
                 \assert($latest !== null); // feed() only returns a history with a valid latest entry
-                return [$latest['week'], $latest['dist'], $latest['core_min'], 'shared-feed', null, $feed];
+                return new Reading($latest['week'], $latest['dist'], $latest['core_min'], 'shared-feed', feed: $feed);
             }
             $this->notes[] = 'The shared history feed was unreachable or more than 10 days old, so this run fetched WordPress.org directly.';
         }
@@ -275,7 +269,7 @@ final class Monitor
         if ($stats['error'] !== null && $stats['raw'] !== '') {
             $this->saveArtifact('raw-stats-response.json', $stats['raw']);
         }
-        return [$thisWeek, $stats['dist'], $core['core_min'], WordPressOrg::STATS_URL, $stats['error'], null];
+        return new Reading($thisWeek, $stats['dist'], $core['core_min'], WordPressOrg::STATS_URL, $stats['error']);
     }
 
     /**
@@ -317,7 +311,7 @@ final class Monitor
                 break;
             }
         }
-        $ceiling = $this->config->ceilingConfig();
+        $ceiling = $this->config->ceiling;
         if (!$seenBefore && count($entries) > 1 && ($ceiling === null || Version::compare((string) $newest, $ceiling['version']) > 0)) {
             $this->notes[] = "PHP {$newest} has appeared in the data for the first time. Consider it as the next `ceiling.version` once support is added.";
         }
@@ -330,7 +324,7 @@ final class Monitor
      */
     private function publish(History $history, string $today): void
     {
-        $branch = $this->config->dataBranch();
+        $branch = $this->config->dataBranch;
         try {
             $this->github->commitFiles($branch, [self::HISTORY_FILE => $history->toJson()], "Update PHP usage history ({$today})");
         } catch (GitHubException $e) {
@@ -343,10 +337,10 @@ final class Monitor
 
     private function keepalive(RunState $state, string $today): void
     {
-        if (!$this->options['keepalive']) {
+        if (!$this->options->keepalive) {
             return;
         }
-        $file = self::workflowFile($this->options['workflow_ref']);
+        $file = self::workflowFile($this->options->workflowRef);
         if ($file === null) {
             $this->warnings[] = 'Keepalive skipped: could not read the workflow file from github.workflow_ref.';
             return;
@@ -399,7 +393,7 @@ final class Monitor
 
     private function saveArtifact(string $name, string $content): void
     {
-        $dir = $this->options['artifact_dir'];
+        $dir = $this->options->artifactDir;
         if (!is_dir($dir)) {
             mkdir($dir, 0o777, true);
         }

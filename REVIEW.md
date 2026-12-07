@@ -1,14 +1,13 @@
 # Adversarial review: what's still open
 
 The review was done at `5a0f404`. Its findings 1 to 11 and simplifications S1 to
-S4, S6, S7 and S8 are done and have been removed from this file. What's left is
+S4 and S6 to S9 are done and have been removed from this file. What's left is
 below.
 
 | # | Item | Size |
 |---|---|---|
 | 1 | Re-import the `main` ruleset | Admin task |
 | 2 | S5: treat the floor and the ceiling as one rule | Large, changes the config format |
-| 3 | S9: smaller cuts | Small, refactoring only |
 
 ## 1. Re-import the `main` ruleset
 
@@ -44,12 +43,3 @@ flowchart LR
     E --> T["tickets keyed by watch id"]
     E --> R["one trigger sentence builder"]
 ```
-
-## 3. S9: Smaller cuts
-
-| Where | What | Simpler |
-|---|---|---|
-| `Monitor` options array | Five untyped keys passed through a docblock shape | A small readonly `Options` class, or constructor arguments |
-| `Monitor::fetch` return | A 6-element positional tuple destructured by index | A readonly `Reading` class |
-| `Config` | `get()` plus a getter per field | Public readonly properties; keep the validation |
-| `bin/wp-php-floor-monitor.php` | `WP_PHP_FLOOR_MONITOR_FIXTURES` / `_NOW` / `_ARTIFACTS` test hooks in the production entry point | Keep `_ROOT` for the CI dry run, and build fixtures only in tests |

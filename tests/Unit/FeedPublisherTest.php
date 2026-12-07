@@ -6,8 +6,8 @@ namespace WpPhpFloorMonitor\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
 use WpPhpFloorMonitor\FeedPublisher;
-use WpPhpFloorMonitor\FixtureHttp;
 use WpPhpFloorMonitor\Tests\Support\FakeGitHub;
+use WpPhpFloorMonitor\Tests\Support\FixtureHttp;
 use WpPhpFloorMonitor\WordPressOrg;
 
 final class FeedPublisherTest extends TestCase

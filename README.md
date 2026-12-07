@@ -194,14 +194,14 @@ src/Tickets.php, Template.php ticket definitions, markers and template rendering
 src/Report.php                trigger sentences and tracking issue body
 src/Markdown.php              escaping and tables for issue bodies
 src/Monitor.php               one weekly run, in the spec's step order
+src/Options.php, Reading.php  a run's workflow settings, and one week's reading
 src/WordPressOrg.php, Http.php  the two endpoints and the shared feed
-src/FixtureHttp.php           HTTP stand-in that serves recorded fixtures
 src/GitHub.php                small GitHub REST client (curl)
 src/*Exception.php            config, GitHub and invalid-data errors
 src/MermaidChart.php          usage chart for the tracking issue, as a Mermaid xychart
 templates/                    baseline ticket bodies
 examples/                     workflow and config to copy into a project
-tests/                        PHPUnit tests, fixtures and snapshots
+tests/                        PHPUnit tests, fixtures, snapshots, and fakes for HTTP and GitHub
 .github/workflows/            CI and the shared feed publisher
 .github/rulesets/             branch rulesets to import, and the feed GitHub App setup
 .github/CODEOWNERS            required reviewer for main

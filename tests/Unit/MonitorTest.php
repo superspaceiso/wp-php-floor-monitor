@@ -7,12 +7,13 @@ namespace WpPhpFloorMonitor\Tests\Unit;
 use PHPUnit\Framework\TestCase;
 use WpPhpFloorMonitor\Config;
 use WpPhpFloorMonitor\ConfigException;
-use WpPhpFloorMonitor\FixtureHttp;
 use WpPhpFloorMonitor\FloorSources;
 use WpPhpFloorMonitor\GitHubException;
 use WpPhpFloorMonitor\Monitor;
+use WpPhpFloorMonitor\Options;
 use WpPhpFloorMonitor\RunState;
 use WpPhpFloorMonitor\Tests\Support\FakeGitHub;
+use WpPhpFloorMonitor\Tests\Support\FixtureHttp;
 use WpPhpFloorMonitor\Tickets;
 use WpPhpFloorMonitor\WordPressOrg;
 
@@ -59,8 +60,7 @@ final class MonitorTest extends TestCase
             new WordPressOrg(new FixtureHttp($responses)),
             $gh,
             new \DateTimeImmutable($date . 'T06:17:00Z'),
-            ['dry_run' => $gh->isDryRun(), 'keepalive' => $keepalive, 'workflow_ref' => 'acme/plugin/.github/workflows/php-floor.yml@refs/heads/main',
-                'artifact_dir' => $this->artifacts, 'server_url' => 'https://github.com'],
+            new Options($this->artifacts, $keepalive, 'acme/plugin/.github/workflows/php-floor.yml@refs/heads/main'),
         );
         return $monitor->run();
     }
