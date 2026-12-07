@@ -12,7 +12,7 @@ namespace WpPhpFloorMonitor;
  */
 final class Version
 {
-    public const PATTERN = '/^\d+\.\d+$/';
+    public const string PATTERN = '/^\d+\.\d+$/';
 
     public static function isMinor(mixed $value): bool
     {

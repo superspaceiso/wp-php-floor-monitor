@@ -72,6 +72,27 @@ final class FloorSourcesTest extends TestCase
         (new FloorSources($dir))->read(['readme']);
     }
 
+    public function testPathOutOfTheRepositoryRejected(): void
+    {
+        $outside = $this->project(['plugin.php' => "Requires PHP: 7.4\n"]);
+        $dir = $this->project([]);
+        $this->expectException(ConfigException::class);
+        $this->expectExceptionMessage('must stay inside the repository');
+        (new FloorSources($dir))->read(['plugin_header:../' . basename($outside) . '/plugin.php']);
+    }
+
+    public function testSymlinkOutOfTheRepositoryRejected(): void
+    {
+        $outside = $this->project(['style.css' => "Requires PHP: 7.4\n"]);
+        $dir = $this->project([]);
+        if (!@symlink($outside . '/style.css', $dir . '/style.css')) {
+            $this->markTestSkipped('Creating symlinks is not allowed here.');
+        }
+        $this->expectException(ConfigException::class);
+        $this->expectExceptionMessage('must stay inside the repository');
+        (new FloorSources($dir))->read(['theme']);
+    }
+
     /** @param array<string, string> $files */
     private function project(array $files): string
     {

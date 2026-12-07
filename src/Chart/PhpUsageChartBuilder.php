@@ -16,7 +16,6 @@ final class PhpUsageChartBuilder
 {
     /**
      * @param array{version: string, notice_above_percent: int|float, ready_above_percent: int|float}|null $ceiling
-     * @param list<Event> $extraEvents e.g. new Event($i, 'Ticket #12 opened')
      */
     public function build(
         History $history,
@@ -26,7 +25,6 @@ final class PhpUsageChartBuilder
         float $readyBelow,
         float $warnBelow,
         ?array $ceiling = null,
-        array $extraEvents = [],
     ): ChartData {
         $entries = $history->entries();
         $weeks = array_map(fn(array $e) => $e['week'], $entries);
@@ -53,9 +51,6 @@ final class PhpUsageChartBuilder
         }
         foreach ($this->changes($entries, 'core_min') as [$i, $from, $to]) {
             $chart->addEvent(new Event($i, "Core minimum {$from} → {$to}", Event::DOTTED));
-        }
-        foreach ($extraEvents as $e) {
-            $chart->addEvent($e);
         }
         return $chart;
     }

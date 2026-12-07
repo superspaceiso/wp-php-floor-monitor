@@ -12,12 +12,12 @@ namespace WpPhpFloorMonitor;
  */
 final class Config
 {
-    public const DEFAULT_FEED_URL = 'https://raw.githubusercontent.com/superspaceiso/wp-php-floor-monitor/monitor-data/history.json';
+    public const string DEFAULT_FEED_URL = 'https://raw.githubusercontent.com/superspaceiso/wp-php-floor-monitor/monitor-data/history.json';
 
-    public const FLOOR_STATES = ['approaching', 'ready', 'core_dropped'];
-    public const CEILING_STATES = ['ceiling_emerging', 'ceiling_adopted'];
+    public const array FLOOR_STATES = ['approaching', 'ready', 'core_dropped'];
+    public const array CEILING_STATES = ['ceiling_emerging', 'ceiling_adopted'];
 
-    private const DEFAULTS = [
+    private const array DEFAULTS = [
         'floor' => null,
         'next' => null,
         'ready_below_percent' => 5,
@@ -40,17 +40,25 @@ final class Config
         'tickets' => [],
     ];
 
-    private const CEILING_DEFAULTS = [
+    private const array CEILING_DEFAULTS = [
         'version' => null,
         'notice_above_percent' => 1,
         'ready_above_percent' => 5,
         'consecutive_weeks' => 2,
     ];
 
-    private const TICKET_FIELDS = ['id', 'when', 'title', 'template', 'labels', 'assignees', 'milestone'];
+    /** Accepted so existing configs keep working, but no longer used. */
+    private const array DEPRECATED = [
+        'snooze_weeks' => 'snooze_weeks is no longer used: a ticket is opened once and never reopened or commented on again, so closing it is final. Remove it from the config.',
+    ];
 
-    /** @param array<string, mixed> $values */
-    private function __construct(private array $values) {}
+    private const array TICKET_FIELDS = ['id', 'when', 'title', 'template', 'labels', 'assignees', 'milestone'];
+
+    /**
+     * @param array<string, mixed> $values
+     * @param list<string> $deprecations
+     */
+    private function __construct(private array $values, private readonly array $deprecations = []) {}
 
     public static function fromFile(string $path): self
     {
@@ -72,6 +80,7 @@ final class Config
             throw new ConfigException('Unknown config field(s): ' . implode(', ', $unknown));
         }
 
+        $deprecations = array_values(array_intersect_key(self::DEPRECATED, $raw));
         $v = array_replace(self::DEFAULTS, $raw);
         $v['tracking_issue'] = self::parseTrackingIssue($raw['tracking_issue'] ?? []);
 
@@ -94,6 +103,10 @@ final class Config
             }
         }
 
+        if ($v['floor'] !== null && $v['next'] !== null && Version::compare($v['next'], $v['floor']) <= 0) {
+            throw new ConfigException('next must be a newer PHP version than floor');
+        }
+
         foreach (['ready_below_percent', 'warn_below_percent'] as $key) {
             self::assertPercent($v, $key);
         }
@@ -108,7 +121,7 @@ final class Config
         if (!is_bool($v['show_next'])) {
             throw new ConfigException('show_next must be true or false');
         }
-        if (!is_string($v['data_branch']) || !preg_match('#^[A-Za-z0-9._/-]+$#', $v['data_branch'])) {
+        if (!is_string($v['data_branch']) || !self::isBranchName($v['data_branch'])) {
             throw new ConfigException('data_branch must be a branch name');
         }
         if (!in_array($v['history_source'], ['shared', 'local'], true)) {
@@ -120,6 +133,9 @@ final class Config
 
         if ($v['ceiling'] !== null) {
             $v['ceiling'] = self::parseCeiling($v['ceiling']);
+            if ($v['floor'] !== null && Version::compare($v['ceiling']['version'], $v['floor']) <= 0) {
+                throw new ConfigException('ceiling.version must be a newer PHP version than floor');
+            }
         }
 
         if (!is_array($v['tickets']) || !array_is_list($v['tickets'])) {
@@ -135,7 +151,20 @@ final class Config
             $ids[$id] = true;
         }
 
-        return new self($v);
+        return new self($v, $deprecations);
+    }
+
+    /** Git's ref rules, for the characters a config should use. */
+    private static function isBranchName(string $name): bool
+    {
+        return preg_match('#^[A-Za-z0-9._/-]+$#', $name) === 1
+            && !preg_match('#(^[-/.])|(/$)|(\.\.)|(//)|(/\.)|(\.lock$)|(\.lock/)|(\.$)#', $name);
+    }
+
+    /** @return list<string> messages for deprecated fields the config still sets */
+    public function deprecations(): array
+    {
+        return $this->deprecations;
     }
 
     /** @return array{title: string, labels: list<string>, pin: bool} */
@@ -300,11 +329,6 @@ final class Config
     public function consecutiveWeeks(): int
     {
         return $this->values['consecutive_weeks'];
-    }
-
-    public function snoozeWeeks(): int
-    {
-        return $this->values['snooze_weeks'];
     }
 
     public function historyWeeks(): int

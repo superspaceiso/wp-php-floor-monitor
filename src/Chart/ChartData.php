@@ -9,8 +9,6 @@ namespace WpPhpFloorMonitor\Chart;
  */
 final class ChartData
 {
-    public const MAX_SERIES = 4;
-
     /** @var list<Series> */
     private array $series = [];
     /** @var list<Threshold> */
@@ -29,9 +27,6 @@ final class ChartData
 
     public function addSeries(Series $series): self
     {
-        if (count($this->series) >= self::MAX_SERIES) {
-            throw new \LengthException('A chart holds at most ' . self::MAX_SERIES . ' lines; split it into two charts');
-        }
         if (count($series->values) !== count($this->xLabels)) {
             throw new \InvalidArgumentException("Series {$series->id} has " . count($series->values) . ' values for ' . count($this->xLabels) . ' x positions');
         }

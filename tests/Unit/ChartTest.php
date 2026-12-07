@@ -28,16 +28,6 @@ final class ChartTest extends TestCase
         return $h;
     }
 
-    public function testAtMostFourLines(): void
-    {
-        $c = new ChartData('t', ['a']);
-        for ($i = 0; $i < 4; $i++) {
-            $c->addSeries(new Series("s{$i}", "S{$i}", [1.0]));
-        }
-        $this->expectException(\LengthException::class);
-        $c->addSeries(new Series('s5', 'S5', [1.0]));
-    }
-
     public function testThresholdsWithSameValueShareOneLine(): void
     {
         $c = new ChartData('t', ['a']);
@@ -59,7 +49,6 @@ final class ChartTest extends TestCase
             5,
             10,
             ['version' => '8.5', 'notice_above_percent' => 1, 'ready_above_percent' => 5],
-            [new Event(9, 'Ticket #12 opened')],
         );
         $this->assertSame(['floor', 'next', 'ceiling'], array_map(fn(Series $s): string => $s->id, $chart->series()));
         $this->assertNull($chart->series()[0]->values[4], 'invalid week is a gap');
@@ -67,7 +56,6 @@ final class ChartTest extends TestCase
         $labels = array_map(fn(Event $e): string => $e->label, $chart->events());
         $this->assertContains('Floor 7.4 → 8.0', $labels);
         $this->assertContains('Core minimum 7.2 → 7.4', $labels);
-        $this->assertContains('Ticket #12 opened', $labels);
         $styles = array_column(array_map(fn(Event $e): array => ['l' => $e->label, 's' => $e->style], $chart->events()), 's', 'l');
         $this->assertSame(Event::SOLID, $styles['Floor 7.4 → 8.0']);
         $this->assertSame(Event::DOTTED, $styles['Core minimum 7.2 → 7.4']);

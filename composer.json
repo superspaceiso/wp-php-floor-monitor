@@ -4,7 +4,7 @@
     "type": "project",
     "license": "GPL-2.0-or-later",
     "require": {
-        "php": ">=8.1"
+        "php": ">=8.3"
     },
     "require-dev": {
         "friendsofphp/php-cs-fixer": "^3.64",
@@ -34,7 +34,6 @@
         "ci": [
             "@cs",
             "@phpstan",
-            "@rector:check",
             "@test"
         ]
     },

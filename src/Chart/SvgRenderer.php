@@ -11,21 +11,21 @@ namespace WpPhpFloorMonitor\Chart;
  * labelled in a right-hand gutter (spread apart when labels would overlap), and
  * event labels that would collide stack downwards.
  */
-final class SvgRenderer
+final readonly class SvgRenderer
 {
-    private const WIDTH = 800;
-    private const PLOT_HEIGHT = 260;
-    private const MARGIN_LEFT = 48;
-    private const GUTTER = 150;
-    private const MARGIN_RIGHT = 12;
-    private const TITLE_HEIGHT = 30;
-    private const LEGEND_ROW = 20;
-    private const AXIS_HEIGHT = 34;
-    private const FONT = 12;
-    private const CHAR_WIDTH = 6.6;   // rough average glyph width at 12px
-    private const LABEL_GAP = 15;
+    private const int WIDTH = 800;
+    private const int PLOT_HEIGHT = 260;
+    private const int MARGIN_LEFT = 48;
+    private const int GUTTER = 150;
+    private const int MARGIN_RIGHT = 12;
+    private const int TITLE_HEIGHT = 30;
+    private const int LEGEND_ROW = 20;
+    private const int AXIS_HEIGHT = 34;
+    private const int FONT = 12;
+    private const float CHAR_WIDTH = 6.6;   // rough average glyph width at 12px
+    private const int LABEL_GAP = 15;
 
-    public function __construct(private readonly Theme $theme = new Theme()) {}
+    public function __construct(private Theme $theme = new Theme()) {}
 
     public function render(ChartData $chart): string
     {

@@ -9,12 +9,12 @@ namespace WpPhpFloorMonitor;
  *
  * Sources: composer (require.php), plugin_header:<file>, readme (readme.txt), theme (style.css).
  */
-final class FloorSources
+final readonly class FloorSources
 {
     /** WordPress reads plugin and theme headers from the first 8 KB of a file. */
-    private const HEADER_BYTES = 8192;
+    private const int HEADER_BYTES = 8192;
 
-    public function __construct(private readonly string $root) {}
+    public function __construct(private string $root) {}
 
     /**
      * @param list<string> $sources
@@ -98,14 +98,7 @@ final class FloorSources
 
     private function contents(string $file): string
     {
-        if (str_contains($file, '..')) {
-            throw new ConfigException("Floor source path must stay inside the repository: {$file}");
-        }
-        $path = rtrim($this->root, '/') . '/' . ltrim($file, '/');
-        if (!is_file($path) || !is_readable($path)) {
-            throw new ConfigException("Floor source file not found: {$file}");
-        }
-        return (string) file_get_contents($path);
+        return (string) file_get_contents(RepoPath::file($this->root, $file, 'Floor source file'));
     }
 
     /**

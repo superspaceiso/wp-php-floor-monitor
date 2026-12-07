@@ -11,4 +11,4 @@ Keepalive last succeeded: 2026-12-07
 
 <sub>Maintained by wp-php-floor-monitor. History: `history.json` on the `monitor-data` branch. Data: WordPress.org stats.</sub>
 
-<!-- wp-php-floor-monitor-state {"v":1,"floor":"7.4","consecutive":0,"count_week":null,"count_base":0,"invalid_streak":0,"invalid_week":null,"ceiling":{"version":null,"consecutive":0,"count_week":null,"count_base":0},"tickets":{},"keepalive_ok":null,"last_run":null,"last_state":null} -->
+<!-- wp-php-floor-monitor-state {"v":1,"floor":"7.4","tickets":{},"keepalive_ok":null,"last_run":null,"last_state":null} -->

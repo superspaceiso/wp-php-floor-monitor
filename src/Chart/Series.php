@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace WpPhpFloorMonitor\Chart;
 
 /** One line on the chart. A null value is a gap (no valid data); gaps are never interpolated. */
-final class Series
+final readonly class Series
 {
     /** @param list<?float> $values one per x position */
     public function __construct(
-        public readonly string $id,
-        public readonly string $label,
-        public readonly array $values,
+        public string $id,
+        public string $label,
+        public array $values,
     ) {}
 
     /** @return array{index: int, value: float}|null */

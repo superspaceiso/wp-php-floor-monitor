@@ -7,12 +7,12 @@ namespace WpPhpFloorMonitor;
 /**
  * Reads the two public WordPress.org endpoints.
  */
-final class WordPressOrg
+final readonly class WordPressOrg
 {
-    public const STATS_URL = 'https://api.wordpress.org/stats/php/1.0/';
-    public const CORE_URL = 'https://api.wordpress.org/core/version-check/1.7/';
+    public const string STATS_URL = 'https://api.wordpress.org/stats/php/1.0/';
+    public const string CORE_URL = 'https://api.wordpress.org/core/version-check/1.7/';
 
-    public function __construct(private readonly Http $http) {}
+    public function __construct(private Http $http) {}
 
     /**
      * @return array{dist: ?array<string, float>, raw: string, error: ?string}
@@ -53,7 +53,9 @@ final class WordPressOrg
         if ($res['error'] !== null) {
             return null;
         }
-        $history = History::fromJson($res['body']);
+        // Weeks after this one can't be real readings; dropping them means a bad
+        // feed can't make a future week the "latest".
+        $history = History::fromJson($res['body'], Week::key($now));
         $latest = $history->latest();
         if ($latest === null || $latest['dist'] === null || $latest['fetched_at'] === null) {
             return null;
@@ -63,7 +65,8 @@ final class WordPressOrg
         } catch (\Exception) {
             return null;
         }
-        if ($now->getTimestamp() - $fetched->getTimestamp() > $maxAgeDays * 86400) {
+        $age = $now->getTimestamp() - $fetched->getTimestamp();
+        if ($age > $maxAgeDays * 86400 || $age < -86400) {
             return null;
         }
         return $history;

@@ -18,7 +18,7 @@ final class ConfigTest extends TestCase
         $this->assertEqualsWithDelta(5.0, $c->readyBelow(), PHP_FLOAT_EPSILON);
         $this->assertEqualsWithDelta(10.0, $c->warnBelow(), PHP_FLOAT_EPSILON);
         $this->assertSame(2, $c->consecutiveWeeks());
-        $this->assertSame(12, $c->snoozeWeeks());
+        $this->assertSame([], $c->deprecations());
         $this->assertSame(104, $c->historyWeeks());
         $this->assertSame(12, $c->tableWeeks());
         $this->assertSame('monitor-data', $c->dataBranch());
@@ -36,6 +36,13 @@ final class ConfigTest extends TestCase
         $ceiling = $c->ceilingConfig();
         $this->assertNotNull($ceiling);
         $this->assertSame('8.5', $ceiling['version']);
+    }
+
+    public function testSnoozeWeeksIsDeprecatedNotRejected(): void
+    {
+        $c = Config::fromArray(['floor' => '7.4', 'snooze_weeks' => 4]);
+        $this->assertStringContainsString('snooze_weeks is no longer used', $c->deprecations()[0]);
+        $this->assertSame('feeds/php', Config::fromArray(['floor' => '7.4', 'data_branch' => 'feeds/php'])->dataBranch());
     }
 
     public function testFloorOptionalWithSources(): void
@@ -64,6 +71,11 @@ final class ConfigTest extends TestCase
         ]], 'Duplicate ticket id'];
         yield 'ceiling state without ceiling' => [['floor' => '7.4', 'tickets' => [['id' => 'a', 'when' => ['ceiling_adopted'], 'title' => 't']]], 'no ceiling'];
         yield 'template escapes repo' => [['floor' => '7.4', 'tickets' => [['id' => 'a', 'when' => ['ready'], 'title' => 't', 'template' => '../x.md']]], 'inside the repository'];
+        yield 'next not above floor' => [['floor' => '8.0', 'next' => '7.4'], 'next must be a newer'];
+        yield 'ceiling not above floor' => [['floor' => '8.0', 'ceiling' => ['version' => '8.0']], 'ceiling.version must be a newer'];
+        foreach (['a..b', '-x', 'x/', 'x.lock', 'a//b', '.hidden'] as $branch) {
+            yield "data_branch {$branch}" => [['floor' => '7.4', 'data_branch' => $branch], 'data_branch must be a branch name'];
+        }
         yield 'unknown ceiling field' => [['floor' => '7.4', 'ceiling' => ['version' => '8.5', 'weeks' => 2]], 'Unknown ceiling field'];
     }
 

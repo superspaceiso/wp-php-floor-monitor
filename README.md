@@ -22,8 +22,7 @@ code, `composer.json` or `Requires PHP` headers.
 3. Run the workflow once by hand with `dry_run: true` and read the job summary.
 
 The workflow needs `contents: write` (data branch only), `issues: write` and
-`actions: write` (keepalive, and reading back history saved as an artifact). No
-personal access token is needed.
+`actions: write` (keepalive). No personal access token is needed.
 
 ### Inputs and outputs
 
@@ -31,7 +30,7 @@ personal access token is needed.
 | --- | --- | --- |
 | `config` | `.github/wp-php-floor-monitor.json` | Path to the project config |
 | `dry-run` | `false` | Print planned changes; write nothing |
-| `github-token` | `${{ github.token }}` | Token used by the `gh` CLI |
+| `github-token` | `${{ github.token }}` | Token used for GitHub API calls |
 | `keepalive` | `true` | Re-enable the calling workflow each run |
 
 | Output | Value |
@@ -72,7 +71,6 @@ ceiling's `consecutive_weeks`.
   "ready_below_percent": 5,
   "warn_below_percent": 10,
   "consecutive_weeks": 2,
-  "snooze_weeks": 12,
   "history_weeks": 104,
   "table_weeks": 12,
   "show_next": true,
@@ -110,22 +108,25 @@ floor and starts watching the new one.
 
 With `history_source: "shared"` (the default), the run reads its weekly reading from
 a shared `history.json` at `history_feed_url`, so many projects don't all fetch
-WordPress.org. This repository publishes that feed with
+WordPress.org, and a new project starts with up to two years of history in its
+chart. This repository publishes that feed with
 [`publish-feed.yml`](.github/workflows/publish-feed.yml) every Monday, before the
-example workflow's default run, writing as a GitHub App so that only CI can push to
-its `monitor-data` branch (setup in
-[`.github/rulesets/README.md`](.github/rulesets/README.md)). If the feed is unreachable or more than 10 days old,
-the run fetches WordPress.org directly and says so in the summary.
+example workflow's default run. It runs [`bin/publish-feed.php`](bin/publish-feed.php),
+which reads nothing but WordPress.org, and writes as a GitHub App so that only CI can
+push to its `monitor-data` branch (setup in
+[`.github/rulesets/README.md`](.github/rulesets/README.md)). Projects drop any feed
+week that isn't a Monday or is after the current week. If the feed is unreachable or
+more than 10 days old, the run fetches WordPress.org directly and says so in the
+summary; that week is kept when the feed comes back.
 
 With `history_source: "local"`, every run fetches WordPress.org itself.
 
 Either way, each project keeps its own `history.json` and chart on `data_branch`.
-If a repository rule refuses the push to that branch, the run uploads both as a
-`wp-php-floor-monitor-data` workflow artifact (kept 30 days) and says so in the
-tracking issue. The next run reads `history.json` back from the newest such artifact
-and merges it with the branch's, so no week is lost while the branch is blocked;
-for a week in both, the more recently fetched reading wins. Reading artifacts needs
-`actions: read`, which `actions: write` includes.
+That history is the source of truth: the weeks counted towards `ready` are worked
+out from it on every run, so a rerun can never count a week twice. If the push to
+`data_branch` is refused (for example by a repository rule), the tracking issue
+still updates but the run fails, and that week doesn't count until it is saved.
+`data_branch` can't be the repository's default branch.
 
 ### Tickets
 
@@ -161,7 +162,12 @@ To define your own, add entries to `tickets`:
   `date`, `tracking_issue`, `chart_url`, `history_table`. Ceiling tickets also get
   `ceiling` and `ceiling_share`.
 
-A ticket closed as "not planned" is snoozed for `snooze_weeks`. See
+Each ticket is opened once for a floor (or ceiling) and never reopened or commented
+on again, so closing it, as completed or not planned, is final. When the floor moves,
+the old floor's tickets get one comment and the new floor starts fresh. Every ticket
+body carries a hidden marker, so a ticket is found again rather than duplicated if
+the tracking issue is closed or its state is lost. (`snooze_weeks` is no longer used;
+it is still accepted, with a warning.) See
 [`tests/fixtures/configs/multi-ticket`](tests/fixtures/configs/multi-ticket) for a
 complete example.
 
@@ -170,22 +176,25 @@ complete example.
 ```
 action.yml                    composite action: inputs, outputs, steps
 bin/wp-php-floor-monitor.php  entry point
+bin/publish-feed.php          shared feed publisher (publish-feed.yml)
+bin/autoload.php              class loading for both entry points
 bin/record-fixtures.sh        re-record the WordPress.org fixtures
 src/Config.php                config loading, defaults and validation
 src/Usage.php                 share maths and validation
-src/Rules.php                 state machine (floor and ceiling)
+src/Rules.php                 floor and ceiling states
 src/RunState.php              hidden state block in the tracking issue
-src/History.php               history.json
-src/Zip.php                   reads history.json out of a downloaded artifact
+src/History.php               history.json, and the week counts derived from it
+src/FeedPublisher.php         appends one WordPress.org reading a week to the feed
 src/Week.php, Version.php     ISO week keys, PHP version parsing and comparison
 src/FloorSources.php          composer / plugin header / readme / theme floors
-src/Tickets.php, Template.php ticket definitions, template rendering and dedupe
+src/RepoPath.php              keeps config paths (and symlinks) inside the checkout
+src/Tickets.php, Template.php ticket definitions, markers and template rendering
 src/Report.php                trigger sentences and tracking issue body
 src/Markdown.php              escaping and tables for issue bodies
 src/Monitor.php               one weekly run, in the spec's step order
 src/WordPressOrg.php, Http.php  the two endpoints and the shared feed
 src/FixtureHttp.php           HTTP stand-in that serves recorded fixtures
-src/GitHub.php                thin wrapper over `gh api`
+src/GitHub.php                small GitHub REST client (curl)
 src/*Exception.php            config, GitHub and invalid-data errors
 src/Chart/                    chart model, SVG renderer, theme, PHP usage builder
 templates/                    baseline ticket bodies
@@ -202,24 +211,28 @@ rector.php, phpstan.neon.dist, .php-cs-fixer.dist.php, phpunit.xml.dist   dev to
 
 ```sh
 composer install
-composer ci          # everything CI runs: cs, phpstan, rector:check, test
+composer ci          # everything CI runs: cs, phpstan, test
 composer test
 composer cs          # PHP-CS-Fixer, dry run with diff
 composer cs:fix      # apply code style fixes
 composer phpstan     # static analysis (level 8)
-composer rector:check
+composer rector:check # not a CI check; run it now and then
 composer rector      # apply Rector's changes
 UPDATE_SNAPSHOTS=1 vendor/bin/phpunit   # after an intended change to rendered output
 ```
 
+The action runs on PHP 8.3 (pinned in `action.yml`), so that is the only version
+the tooling targets and CI tests.
+
 - **PHP-CS-Fixer** (`.php-cs-fixer.dist.php`): PER-CS 2.0 plus PHP 8.1 migration
   rules, strict types and ordered imports.
 - **PHPStan** (`phpstan.neon.dist`): level 8 with the PHPUnit extension,
-  analysed for PHP 8.1 to 8.4.
-- **Rector** (`rector.php`): PHP 8.1 sets read from `composer.json`, plus
-  dead-code, code-quality, type-declaration and PHPUnit code-quality sets.
+  analysed for PHP 8.3.
+- **Rector** (`rector.php`): PHP 8.3 sets read from `composer.json`, plus
+  dead-code, code-quality, type-declaration and PHPUnit code-quality sets. Run it
+  by hand; it isn't a CI check, so a new Rector release can't fail unrelated PRs.
 
-CI (`.github/workflows/ci.yml`) runs the three checks and PHPUnit on PHP 8.1–8.4
+CI (`.github/workflows/ci.yml`) runs PHP-CS-Fixer, PHPStan and PHPUnit on PHP 8.3
 in parallel; the action dry runs start once those pass.
 
 The action itself needs no Composer dependencies; all of the above are dev only.

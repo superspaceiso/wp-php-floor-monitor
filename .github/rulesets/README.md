@@ -6,7 +6,7 @@ re-import after changing one.
 
 | File | Branch | Effect |
 |---|---|---|
-| `main.json` | `main` | Changes only through PRs that pass CI and are approved by the code owner (`.github/CODEOWNERS`). Admins may merge their own PRs without an approval, but can't push directly. No force-push or deletion. |
+| `main.json` | `main` | Changes only through PRs that pass CI (PHP-CS-Fixer, PHPStan, PHPUnit on PHP 8.3) and are approved by the code owner (`.github/CODEOWNERS`). Admins may merge their own PRs without an approval, but can't push directly. No force-push or deletion. |
 | `monitor-data.json` | `monitor-data` | Only the feed GitHub App may push. No force-push or deletion. |
 
 ## Feed GitHub App
@@ -19,9 +19,8 @@ Set it up once, in this order:
    New GitHub App.
    - Name: anything, e.g. `wp-php-floor-monitor-feed`. Homepage URL: this repo.
    - Webhook: untick **Active**.
-   - Repository permissions: **Contents** read and write, **Issues** read and
-     write, **Actions** read and write (Metadata read-only is added
-     automatically).
+   - Repository permissions: **Contents** read and write (Metadata read-only is
+     added automatically). The publisher only writes `history.json`.
    - Where can this app be installed: **Only on this account**.
 2. **Note the App ID** on the app's settings page, then **generate a private
    key** there (a `.pem` file downloads).

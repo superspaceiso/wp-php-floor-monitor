@@ -27,6 +27,29 @@ covers what could be removed. The shared feed stays, published by a dedicated
 script. Cutting the artifact fallback and the stored counters would delete the
 code behind findings 1, 4 and 8, rather than patching it.
 
+## Status on this branch
+
+The simplifications were done first, then the fixes that were still needed.
+
+| Item | Status |
+|---|---|
+| S1 Dedicated feed publisher | Done. `bin/publish-feed.php` / `FeedPublisher` reads only WordPress.org; release step removed; the workflow needs only `contents: write` |
+| S2 Artifact fallback | Removed (`Zip`, artifact listing/download, `History::merge`, the data artifact step). A refused push fails the run |
+| S3 Counts from history | Done. `History::streak()` / `invalidStreak()`; `RunState` keeps only floor, tickets and keepalive |
+| S4 Chart | Trimmed only (series limit, spare colours, `extraEvents`). Switching to Mermaid isn't done yet |
+| S5 Floor/ceiling as one rule | Not done (would change the config format) |
+| S6 Ticket lifecycle | Done. Opened once, never touched again; `snooze_weeks` deprecated with a warning |
+| S7 curl instead of `gh` | Done. Real status codes and messages, no subprocesses |
+| S8 Tooling | Done. PHP 8.3 only; Rector is no longer a CI check. **`.github/rulesets/main.json` must be re-imported** |
+| Findings 1, 4, 5, 8 | Fixed by S1–S3 plus week bounds in `History::fromJson` and the union `mergeFeed` |
+| Finding 2 | Fixed: ticket body markers, looked up before opening |
+| Finding 3 | Fixed by S6 (no "holds again" comments at all) |
+| Finding 6 | Fixed: the tracking issue must be bot-authored or carry the state block |
+| Finding 7 | Fixed: catch-all `Throwable`, fallback outputs on every failure |
+| Finding 9 | Fixed: default branch refused, stricter branch names, per-segment ref encoding |
+| Finding 10 | Fixed: `RepoPath` resolves symlinks and `..` |
+| Finding 11 | Mostly fixed: notes escaped, deadlock gone with S7, response size cap, `next`/`ceiling` checked against `floor`, issue number 0 rejected, floor moving down handled. Milestone pagination is not done |
+
 ## Where the trust boundaries are
 
 The weak points sit where data from outside the repo's own commits (feed,
