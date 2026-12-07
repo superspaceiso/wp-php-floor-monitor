@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Rector\Config\RectorConfig;
 
 /*
- * Rector keeps the code modern for the action's minimum PHP (8.1, see composer.json)
+ * Rector keeps the code modern for the action's PHP (8.3, see composer.json)
  * and catches dead code and quality issues. It is not a CI check (a new Rector
  * release would otherwise fail unrelated pull requests); run it now and then.
  *
