@@ -1,16 +1,14 @@
 # Adversarial review: what's still open
 
-The review was done at `5a0f404`. Its findings 1 to 10 and simplifications S1 to
-S4, S6, S7 and S8 are done (commits `b0accd5` and `fa748dc`) and have been removed
-from this file. What's left is below.
+The review was done at `5a0f404`. Its findings 1 to 11 and simplifications S1 to
+S4, S6, S7 and S8 are done and have been removed from this file. What's left is
+below.
 
 | # | Item | Size |
 |---|---|---|
 | 1 | Re-import the `main` ruleset | Admin task |
-| 2 | A closed tracking issue loses its state | Small |
-| 3 | Milestone lookup reads only the first 100 | Small |
-| 4 | S5: treat the floor and the ceiling as one rule | Large, changes the config format |
-| 5 | S9: smaller cuts | Small, refactoring only |
+| 2 | S5: treat the floor and the ceiling as one rule | Large, changes the config format |
+| 3 | S9: smaller cuts | Small, refactoring only |
 
 ## 1. Re-import the `main` ruleset
 
@@ -18,28 +16,7 @@ The required checks are now PHP-CS-Fixer, PHPStan and PHPUnit (PHP 8.3). Until
 `.github/rulesets/main.json` is imported again, GitHub still expects the old
 checks (other PHP versions and Rector) and PRs wait for them.
 
-## 2. A closed tracking issue loses its state
-
-**Where:** `GitHub::findTrackingIssue` (`src/GitHub.php:57`).
-
-The lookup only reads **open** issues. If a maintainer closes the tracking issue,
-the next run opens a new one with an empty state block, so the floor and the
-ticket records are gone. Tickets aren't duplicated any more, because the body
-markers are looked up before opening, but the history of what was opened only
-survives in those markers.
-
-**Change:** look with `state=all`. If the newest matching issue is closed, either
-reopen it, or read its state block into the new issue.
-
-## 3. Milestone lookup reads only the first 100
-
-**Where:** `GitHub::milestoneNumber` (`src/GitHub.php:141`).
-
-Only the first page of open milestones is read, so a ticket's milestone is not
-found in a repository with more than 100 open milestones. **Change:** follow the
-`Link: rel="next"` header, or stop after a few pages.
-
-## 4. S5: Treat the floor and the ceiling as one rule
+## 2. S5: Treat the floor and the ceiling as one rule
 
 **Cost:** `Rules::floorState` and `ceilingState`, two trigger builders in
 `Report`, two baseline tickets and templates, two placeholder sets, ticket
@@ -68,7 +45,7 @@ flowchart LR
     E --> R["one trigger sentence builder"]
 ```
 
-## 5. S9: Smaller cuts
+## 3. S9: Smaller cuts
 
 | Where | What | Simpler |
 |---|---|---|

@@ -21,6 +21,8 @@ final class FakeGitHub extends GitHub
     public array $labels = [];
     /** @var array<string, array<string, string>> branch => path => content */
     public array $branches = [];
+    /** @var list<array{title: string, number: int}> open milestones */
+    public array $milestones = [['title' => 'Next major', 'number' => 3]];
     /** @var list<string> */
     public array $enabledWorkflows = [];
     public bool $refuseBranchPush = false;
@@ -106,7 +108,7 @@ final class FakeGitHub extends GitHub
             return [];
         }
         if ($route === 'milestones') {
-            return [['title' => 'Next major', 'number' => 3]];
+            return array_slice($this->milestones, ((int) ($q['page'] ?? 1) - 1) * 100, 100);
         }
         if ($method === 'GET' && preg_match('#^contents/(.+)$#', $route, $m)) {
             $ref = is_string($q['ref'] ?? null) ? $q['ref'] : '';

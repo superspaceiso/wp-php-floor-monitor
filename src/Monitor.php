@@ -120,6 +120,10 @@ final class Monitor
                     $this->warnings[] = 'Could not pin the tracking issue: ' . $e->getMessage();
                 }
             }
+        } elseif ($tracking['closed']) {
+            // Closing it would otherwise lose the state it holds and start a new one.
+            $this->github->reopenIssue($tracking['number']);
+            $this->notes[] = 'This issue was closed, so the monitor reopened it: it holds the monitor\'s state. To stop monitoring, disable the workflow.';
         }
 
         // The chart lives in the tracking issue, so that is where chart_url points.

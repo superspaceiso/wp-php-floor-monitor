@@ -166,7 +166,9 @@ Each ticket is opened once for a floor (or ceiling) and never reopened or commen
 on again, so closing it, as completed or not planned, is final. When the floor moves,
 the old floor's tickets get one comment and the new floor starts fresh. Every ticket
 body carries a hidden marker, so a ticket is found again rather than duplicated if
-the tracking issue is closed or its state is lost. (`snooze_weeks` is no longer used;
+the tracking issue's state is lost. Closing the tracking issue doesn't stop the
+monitor: the next run reopens it and says so in the issue; disable the workflow to
+stop monitoring. (`snooze_weeks` is no longer used;
 it is still accepted, with a warning.) See
 [`tests/fixtures/configs/multi-ticket`](tests/fixtures/configs/multi-ticket) for a
 complete example.

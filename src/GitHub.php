@@ -47,29 +47,36 @@ class GitHub
     // ---- Issues -------------------------------------------------------------
 
     /**
-     * The open tracking issue: one with the label that a bot opened (as the
-     * monitor does) or whose body holds the monitor's state block. A label alone
-     * isn't enough, so labelling someone's issue by mistake can't get its
-     * description overwritten.
+     * The tracking issue: one with the label that a bot opened (as the monitor
+     * does) or whose body holds the monitor's state block. A label alone isn't
+     * enough, so labelling someone's issue by mistake can't get its description
+     * overwritten. An open one wins; otherwise the newest closed one is returned,
+     * so closing the issue doesn't lose the state it holds.
      *
-     * @return array{number: int, body: string, node_id: string, title: string}|null
+     * @return array{number: int, body: string, node_id: string, title: string, closed: bool}|null
      */
     public function findTrackingIssue(string $label): ?array
     {
-        $issues = $this->read('GET', "repos/{$this->repo}/issues?state=open&per_page=100&labels=" . rawurlencode($label));
-        foreach ($issues as $issue) {
+        $closed = null;
+        foreach ($this->pages('issues?state=all&sort=created&direction=desc&labels=' . rawurlencode($label), 3) as $issue) {
             $body = (string) ($issue['body'] ?? '');
             $byBot = ($issue['user']['type'] ?? null) === 'Bot';
-            if (!isset($issue['pull_request']) && ($byBot || RunState::isIn($body))) {
-                return [
-                    'number' => (int) $issue['number'],
-                    'body' => $body,
-                    'node_id' => (string) $issue['node_id'],
-                    'title' => (string) $issue['title'],
-                ];
+            if (isset($issue['pull_request']) || !($byBot || RunState::isIn($body))) {
+                continue;
             }
+            $found = [
+                'number' => (int) $issue['number'],
+                'body' => $body,
+                'node_id' => (string) $issue['node_id'],
+                'title' => (string) $issue['title'],
+                'closed' => ($issue['state'] ?? 'open') === 'closed',
+            ];
+            if (!$found['closed']) {
+                return $found;
+            }
+            $closed ??= $found;
         }
-        return null;
+        return $closed;
     }
 
     /**
@@ -78,19 +85,18 @@ class GitHub
      */
     public function findIssueWithMarker(string $marker, ?string $label): ?int
     {
-        $query = 'state=all&per_page=100&sort=created&direction=desc' . ($label !== null ? '&labels=' . rawurlencode($label) : '');
-        for ($page = 1; $page <= 3; $page++) {
-            $issues = $this->read('GET', "repos/{$this->repo}/issues?{$query}&page={$page}");
-            foreach ($issues as $issue) {
-                if (!isset($issue['pull_request']) && str_contains((string) ($issue['body'] ?? ''), $marker)) {
-                    return (int) $issue['number'];
-                }
-            }
-            if (count($issues) < 100) {
-                break;
+        $query = 'issues?state=all&sort=created&direction=desc' . ($label !== null ? '&labels=' . rawurlencode($label) : '');
+        foreach ($this->pages($query, 3) as $issue) {
+            if (!isset($issue['pull_request']) && str_contains((string) ($issue['body'] ?? ''), $marker)) {
+                return (int) $issue['number'];
             }
         }
         return null;
+    }
+
+    public function reopenIssue(int $number): void
+    {
+        $this->write('PATCH', "repos/{$this->repo}/issues/{$number}", ['state' => 'open'], "Reopen issue #{$number}");
     }
 
     /**
@@ -140,7 +146,7 @@ class GitHub
 
     public function milestoneNumber(string $title): ?int
     {
-        foreach ($this->read('GET', "repos/{$this->repo}/milestones?state=open&per_page=100") as $m) {
+        foreach ($this->pages('milestones?state=open', 10) as $m) {
             if (($m['title'] ?? null) === $title) {
                 return (int) $m['number'];
             }
@@ -236,6 +242,27 @@ class GitHub
     }
 
     // ---- Plumbing -------------------------------------------------------------
+
+    /**
+     * The items of a list endpoint, 100 per page, up to $maxPages pages. Pages are
+     * fetched only as they're needed, so stopping early skips the rest.
+     *
+     * @return \Generator<int, array<mixed>>
+     */
+    protected function pages(string $pathAndQuery, int $maxPages): \Generator
+    {
+        for ($page = 1; $page <= $maxPages; $page++) {
+            $items = $this->read('GET', "repos/{$this->repo}/{$pathAndQuery}&per_page=100&page={$page}");
+            foreach ($items as $item) {
+                if (is_array($item)) {
+                    yield $item;
+                }
+            }
+            if (count($items) < 100) {
+                return;
+            }
+        }
+    }
 
     /** @return array<mixed> */
     protected function read(string $method, string $path): array

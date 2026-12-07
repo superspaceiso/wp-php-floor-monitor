@@ -283,17 +283,35 @@ final class MonitorTest extends TestCase
         }
     }
 
-    public function testClosedTrackingIssueDoesNotDuplicateTickets(): void
+    public function testClosedTrackingIssueIsReopenedWithItsState(): void
     {
         $gh = new FakeGitHub();
         $this->monitor($gh, '2026-12-07', 'stats-php.json', 'version-check-core-8.0.json');
-        $gh->closeIssue($this->tracking($gh)['number'], 'completed', '2026-12-08T10:00:00Z');
+        $gh->closeIssue(1, 'completed', '2026-12-08T10:00:00Z');
 
         $r = $this->monitor($gh, '2026-12-14', 'stats-php.json', 'version-check-core-8.0.json');
         $this->assertSame('[]', $r['outputs']['tickets-opened']);
-        $this->assertCount(1, $this->tickets($gh, 'Drop PHP 7.4 compatibility'));
-        // The new tracking issue lists the ticket it found by its marker.
-        $this->assertStringContainsString('- #2 (drop-php, 7.4)', (string) $this->tracking($gh)['body']);
+        $this->assertCount(2, $gh->issues);
+        $t = $this->tracking($gh);
+        $this->assertSame(1, $t['number']);
+        $this->assertStringContainsString('This issue was closed, so the monitor reopened it', (string) $t['body']);
+        $this->assertStringContainsString('- #2 (drop-php, 7.4)', (string) $t['body']);
+
+        // Only the run that reopened it says so.
+        $this->monitor($gh, '2026-12-21', 'stats-php.json', 'version-check-core-8.0.json');
+        $this->assertStringNotContainsString('reopened', (string) $this->tracking($gh)['body']);
+    }
+
+    public function testAnOpenTrackingIssueWinsOverAClosedOne(): void
+    {
+        $gh = new FakeGitHub();
+        $this->monitor($gh, '2026-12-07');
+        // A newer, closed copy of the tracking issue: the open one is still the one to use.
+        $gh->issues[5] = array_replace($gh->issues[1], ['number' => 5, 'state' => 'closed']);
+
+        $this->monitor($gh, '2026-12-14');
+        $this->assertNotContains('PATCH repos/acme/plugin/issues/5', $gh->calls);
+        $this->assertSame(1, $this->tracking($gh)['number']);
     }
 
     public function testRunFailingPartwayDoesNotDuplicateTickets(): void

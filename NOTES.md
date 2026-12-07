@@ -41,9 +41,11 @@ Where the spec was unclear, the code does the following. Each is easy to change.
 9. **GitHub API.** Calls go straight to the REST API with curl and a JSON body;
    titles never reach a command line. Pinning the tracking issue uses the GraphQL
    `pinIssue` mutation and only warns if it fails.
-10. **Tracking issue.** The open issue with the tracking label that a bot opened,
-    or whose body holds the state block. Labelling someone else's issue doesn't
-    get it overwritten.
+10. **Tracking issue.** An issue with the tracking label that a bot opened, or
+    whose body holds the state block. Labelling someone else's issue doesn't get
+    it overwritten. An open one is used first; otherwise the newest closed one is
+    reopened, so its state isn't lost. List lookups (tracking issue, ticket
+    markers, milestones) read 100 per page and stop after a few pages.
 11. **Data branch refused.** The tracking issue still updates, but the run fails
     and that week isn't counted until the history is saved.
 
