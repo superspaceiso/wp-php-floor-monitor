@@ -12,18 +12,18 @@ namespace WpPhpFloorMonitor;
  */
 final class Template
 {
-    public const FLOOR_PLACEHOLDERS = [
+    public const array FLOOR_PLACEHOLDERS = [
         'floor', 'next', 'share', 'weeks_below', 'ready_below', 'warn_below', 'core_min',
         'state', 'trigger', 'date', 'tracking_issue', 'chart_url', 'history_table',
     ];
 
-    public const CEILING_PLACEHOLDERS = ['ceiling', 'ceiling_share'];
+    public const array CEILING_PLACEHOLDERS = ['ceiling', 'ceiling_share'];
 
     /**
      * Values that the monitor builds itself as markdown and must not be escaped.
      * Everything else is escaped before substitution.
      */
-    private const TRUSTED_MARKDOWN = ['trigger', 'history_table', 'tracking_issue', 'chart_url'];
+    private const array TRUSTED_MARKDOWN = ['trigger', 'history_table', 'tracking_issue', 'chart_url'];
 
     /** @return list<string> placeholder names used in $text */
     public static function placeholders(string $text): array

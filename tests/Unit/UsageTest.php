@@ -11,7 +11,7 @@ use WpPhpFloorMonitor\Usage;
 
 final class UsageTest extends TestCase
 {
-    private const FIXTURES = __DIR__ . '/../fixtures/php-floor/';
+    private const string FIXTURES = __DIR__ . '/../fixtures/php-floor/';
 
     public function testShareIncludesEveryVersionAtOrBelowTheFloor(): void
     {

@@ -29,6 +29,12 @@ final class Markdown
         return $out;
     }
 
+    /** A number with at most one decimal and no trailing zeros: 5, 4.6. */
+    public static function num(float $v): string
+    {
+        return rtrim(rtrim(number_format($v, 1, '.', ''), '0'), '.');
+    }
+
     public static function percent(float $value): string
     {
         return number_format($value, 1, '.', '');

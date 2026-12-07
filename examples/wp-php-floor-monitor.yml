@@ -11,7 +11,7 @@ on:
 permissions:
   contents: write   # history.json and chart on the monitor-data branch
   issues: write     # tracking issue and tickets
-  actions: write    # keepalive: re-enable this workflow; read back history artifacts
+  actions: write    # keepalive: re-enable this workflow
 concurrency:
   group: wp-php-floor-monitor
   cancel-in-progress: false

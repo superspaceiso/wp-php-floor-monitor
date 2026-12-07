@@ -12,29 +12,22 @@ declare(strict_types=1);
 
 use WpPhpFloorMonitor\Config;
 use WpPhpFloorMonitor\ConfigException;
-use WpPhpFloorMonitor\FixtureHttp;
 use WpPhpFloorMonitor\FloorSources;
 use WpPhpFloorMonitor\GitHub;
 use WpPhpFloorMonitor\GitHubException;
 use WpPhpFloorMonitor\Http;
 use WpPhpFloorMonitor\Monitor;
+use WpPhpFloorMonitor\Options;
 use WpPhpFloorMonitor\Tickets;
 use WpPhpFloorMonitor\WordPressOrg;
 
-spl_autoload_register(function (string $class): void {
-    $prefix = 'WpPhpFloorMonitor\\';
-    if (str_starts_with($class, $prefix)) {
-        $file = __DIR__ . '/../src/' . str_replace('\\', '/', substr($class, strlen($prefix))) . '.php';
-        if (is_file($file)) {
-            require $file;
-        }
-    }
-});
+require __DIR__ . '/autoload.php';
 
 $env = fn(string $name, ?string $default = null): ?string => ($v = getenv($name)) === false || $v === '' ? $default : $v;
 $bool = fn(?string $v): bool => in_array(strtolower((string) $v), ['1', 'true', 'yes'], true);
+$oneLine = fn(string $s): string => str_replace(["\r", "\n"], ' ', $s);
 
-// WP_PHP_FLOOR_MONITOR_ROOT lets the action's own tests point at a fixture project.
+// WP_PHP_FLOOR_MONITOR_ROOT lets CI's dry run point at a fixture project.
 $workspace = $env('WP_PHP_FLOOR_MONITOR_ROOT') ?? $env('GITHUB_WORKSPACE') ?? (getcwd() ?: '.');
 $actionRoot = dirname(__DIR__);
 $repo = (string) $env('GITHUB_REPOSITORY', '');
@@ -50,52 +43,47 @@ $setOutputs = function (array $outputs) use ($env, $writeFile): void {
         $writeFile($env('GITHUB_OUTPUT'), "{$k}={$v}\n");
     }
 };
+$failed = function (string $title, string $message) use ($setOutputs, $oneLine): never {
+    fwrite(STDOUT, "::error title={$title}::" . $oneLine($message) . "\n");
+    $setOutputs(['state' => 'invalid', 'share' => '', 'tickets-opened' => '[]', 'chart-url' => '']);
+    exit(1);
+};
 
 try {
     $configPath = rtrim($workspace, '/') . '/' . ltrim((string) $env('INPUT_CONFIG', '.github/wp-php-floor-monitor.json'), '/');
     $config = Config::fromFile($configPath);
     $tickets = new Tickets($config, $workspace, $actionRoot);
 
-    $fixtures = $env('WP_PHP_FLOOR_MONITOR_FIXTURES');
-    $http = $fixtures !== null
-        ? FixtureHttp::fromDirectory($fixtures, $config->historyFeedUrl())
-        : new Http("wp-php-floor-monitor/1 (+https://github.com/{$repo})");
-
-    $now = new DateTimeImmutable($env('WP_PHP_FLOOR_MONITOR_NOW') ?? 'now', new DateTimeZone('UTC'));
-
     $monitor = new Monitor(
         $config,
         $tickets,
         new FloorSources($workspace),
-        new WordPressOrg($http),
-        new GitHub($repo, $dryRun),
-        $now,
-        [
-            'dry_run' => $dryRun,
-            'keepalive' => $bool($env('INPUT_KEEPALIVE', 'true')),
-            'workflow_ref' => $env('GITHUB_WORKFLOW_REF'),
-            'artifact_dir' => (string) $env('WP_PHP_FLOOR_MONITOR_ARTIFACTS', rtrim((string) $env('RUNNER_TEMP', sys_get_temp_dir()), '/') . '/wp-php-floor-monitor'),
-            'data_artifact_dir' => (string) $env('WP_PHP_FLOOR_MONITOR_DATA_ARTIFACTS', rtrim((string) $env('RUNNER_TEMP', sys_get_temp_dir()), '/') . '/wp-php-floor-monitor-data'),
-            'server_url' => (string) $env('GITHUB_SERVER_URL', 'https://github.com'),
-        ],
+        new WordPressOrg(new Http("wp-php-floor-monitor/1 (+https://github.com/{$repo})")),
+        new GitHub($repo, $dryRun, (string) $env('GH_TOKEN', ''), (string) $env('GITHUB_API_URL', 'https://api.github.com')),
+        new DateTimeImmutable('now', new DateTimeZone('UTC')),
+        new Options(
+            artifactDir: rtrim((string) $env('RUNNER_TEMP', sys_get_temp_dir()), '/') . '/wp-php-floor-monitor',
+            keepalive: $bool($env('INPUT_KEEPALIVE', 'true')),
+            workflowRef: $env('GITHUB_WORKFLOW_REF'),
+            serverUrl: (string) $env('GITHUB_SERVER_URL', 'https://github.com'),
+        ),
     );
     $result = $monitor->run();
 
     foreach ($monitor->warnings() as $warning) {
-        fwrite(STDOUT, '::warning::' . str_replace(["\r", "\n"], ' ', $warning) . "\n");
+        fwrite(STDOUT, '::warning::' . $oneLine($warning) . "\n");
+    }
+    foreach ($result['errors'] as $error) {
+        fwrite(STDOUT, '::error::' . $oneLine($error) . "\n");
     }
     $setOutputs($result['outputs']);
     $writeFile($env('GITHUB_STEP_SUMMARY'), $result['summary']);
     fwrite(STDOUT, $result['summary']);
-    if ($result['exit'] !== 0) {
-        fwrite(STDOUT, "::error::No valid WordPress.org data for 3 runs in a row.\n");
-    }
     exit($result['exit']);
 } catch (ConfigException $e) {
-    fwrite(STDOUT, '::error title=Config error::' . str_replace(["\r", "\n"], ' ', $e->getMessage()) . "\n");
-    $setOutputs(['state' => 'invalid', 'share' => '', 'tickets-opened' => '[]', 'chart-url' => '']);
-    exit(1);
+    $failed('Config error', $e->getMessage());
 } catch (GitHubException $e) {
-    fwrite(STDOUT, '::error title=GitHub call failed::' . str_replace(["\r", "\n"], ' ', $e->getMessage()) . "\n");
-    exit(1);
+    $failed('GitHub call failed', $e->getMessage());
+} catch (Throwable $e) {
+    $failed('Unexpected error', $e::class . ': ' . $e->getMessage() . ' at ' . basename($e->getFile()) . ':' . $e->getLine());
 }

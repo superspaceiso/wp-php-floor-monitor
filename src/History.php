@@ -10,6 +10,9 @@ namespace WpPhpFloorMonitor;
  *
  * Entry: {"week": "2026-12-07", "floor": "7.4", "core_min": "7.4",
  *         "dist": {"7.4": 4.6, ...} | null, "fetched_at": "...", "source": "..."}
+ *
+ * It is the single source of truth for the weekly counts: streak() derives them,
+ * so a rerun can never count a week twice.
  */
 final class History
 {
@@ -22,9 +25,10 @@ final class History
     }
 
     /**
-     * Parse history.json. Malformed entries are dropped rather than failing the run.
+     * Parse history.json. Malformed entries are dropped rather than failing the run,
+     * and so is any entry whose week isn't a Monday or is after $latestWeek.
      */
-    public static function fromJson(?string $json): self
+    public static function fromJson(?string $json, ?string $latestWeek = null): self
     {
         if ($json === null || trim($json) === '') {
             return self::empty();
@@ -36,7 +40,7 @@ final class History
         $entries = [];
         foreach ($data as $entry) {
             $clean = self::clean($entry);
-            if ($clean !== null) {
+            if ($clean !== null && ($latestWeek === null || $clean['week'] <= $latestWeek)) {
                 $entries[$clean['week']] = $clean;
             }
         }
@@ -47,7 +51,7 @@ final class History
     /** @return array<string, mixed>|null */
     private static function clean(mixed $entry): ?array
     {
-        if (!is_array($entry) || !is_string($entry['week'] ?? null) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $entry['week'])) {
+        if (!is_array($entry) || !is_string($entry['week'] ?? null) || !self::isWeekKey($entry['week'])) {
             return null;
         }
         $dist = null;
@@ -70,6 +74,16 @@ final class History
         ];
     }
 
+    /** A real date that is the Monday starting its ISO week. */
+    private static function isWeekKey(string $week): bool
+    {
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $week)) {
+            return false;
+        }
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $week, new \DateTimeZone('UTC'));
+        return $date !== false && $date->format('Y-m-d') === $week && Week::key($date) === $week;
+    }
+
     /**
      * Add or replace the entry for a week. A rerun in the same week replaces it.
      *
@@ -82,7 +96,7 @@ final class History
         if ($dist === null && $existing !== null && $existing['dist'] !== null) {
             return;
         }
-        $entry = [
+        $this->put([
             'week' => $week,
             'floor' => $floor,
             'core_min' => $coreMin ?? ($existing['core_min'] ?? null),
@@ -90,12 +104,23 @@ final class History
             'fetched_at' => $fetchedAt,
             'source' => $source,
             'state' => $state,
-        ];
-        $byWeek = [];
-        foreach ($this->entries as $e) {
-            $byWeek[$e['week']] = $e;
+        ]);
+    }
+
+    /** Record the floor and state the project evaluated for a week it has an entry for. */
+    public function annotate(string $week, string $floor, string $state): void
+    {
+        $entry = $this->find($week);
+        if ($entry !== null) {
+            $this->put(['floor' => $floor, 'state' => $state] + $entry);
         }
-        $byWeek[$week] = $entry;
+    }
+
+    /** @param array<string, mixed> $entry */
+    private function put(array $entry): void
+    {
+        $byWeek = array_column($this->entries, null, 'week');
+        $byWeek[$entry['week']] = $entry;
         ksort($byWeek);
         $this->entries = array_values($byWeek);
     }
@@ -109,50 +134,57 @@ final class History
     }
 
     /**
-     * Use a shared feed as the source of distributions, keeping this project's
-     * own floor for each week it already knew about.
+     * Combine the shared feed with this project's own history. For a week in both,
+     * the feed supplies the reading and the project keeps its floor and state.
+     * Weeks only the project has (fetched directly while the feed was down) are kept.
      */
     public static function mergeFeed(self $feed, self $local): self
     {
-        $mine = [];
-        foreach ($local->entries as $e) {
-            $mine[$e['week']] = $e;
-        }
-        $out = [];
+        $byWeek = array_column($local->entries, null, 'week');
         foreach ($feed->entries as $e) {
-            $e['floor'] = $mine[$e['week']]['floor'] ?? null;
-            $e['state'] = $mine[$e['week']]['state'] ?? null;
-            $out[] = $e;
-        }
-        return new self($out);
-    }
-
-    /**
-     * Combine two copies of this project's history, such as the data branch's and
-     * a workflow artifact's from a run whose push was refused. For a week in both,
-     * the most recently fetched entry wins; on a tie, $b's.
-     */
-    public static function merge(self $a, self $b): self
-    {
-        $byWeek = [];
-        foreach ($a->entries as $e) {
-            $byWeek[$e['week']] = $e;
-        }
-        foreach ($b->entries as $e) {
             $mine = $byWeek[$e['week']] ?? null;
-            if ($mine === null || self::fetchedAt($e) >= self::fetchedAt($mine)) {
-                $byWeek[$e['week']] = $e;
-            }
+            $e['floor'] = $mine['floor'] ?? null;
+            $e['state'] = $mine['state'] ?? null;
+            $byWeek[$e['week']] = $e;
         }
         ksort($byWeek);
         return new self(array_values($byWeek));
     }
 
-    /** @param array<string, mixed> $e */
-    private static function fetchedAt(array $e): int
+    /**
+     * Consecutive weeks, ending at $week, whose distribution meets $met.
+     *
+     * Weeks with no data neither count nor break the run; a week that fails
+     * $met, or a week with no entry at all, ends it.
+     *
+     * @param callable(array<string, float>): bool $met
+     */
+    public function streak(string $week, callable $met): int
     {
-        $t = is_string($e['fetched_at']) ? strtotime($e['fetched_at']) : false;
-        return $t === false ? 0 : $t;
+        $byWeek = array_column($this->entries, null, 'week');
+        $count = 0;
+        for ($w = $week; isset($byWeek[$w]); $w = Week::addWeeks($w, -1)) {
+            $dist = $byWeek[$w]['dist'];
+            if ($dist === null) {
+                continue;
+            }
+            if (!$met($dist)) {
+                break;
+            }
+            $count++;
+        }
+        return $count;
+    }
+
+    /** Consecutive weeks with no valid data, ending at $week. */
+    public function invalidStreak(string $week): int
+    {
+        $byWeek = array_column($this->entries, null, 'week');
+        $count = 0;
+        for ($w = $week; isset($byWeek[$w]) && $byWeek[$w]['dist'] === null; $w = Week::addWeeks($w, -1)) {
+            $count++;
+        }
+        return $count;
     }
 
     /** @return array<string, mixed>|null */

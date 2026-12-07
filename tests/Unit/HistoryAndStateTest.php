@@ -16,15 +16,13 @@ final class HistoryAndStateTest extends TestCase
     {
         $s = new RunState();
         $s->floor = '7.4';
-        $s->consecutive = 2;
-        $s->countWeek = '2026-12-07';
         $s->tickets['drop-php@7.4'] = ['issue' => 12, 'scope' => 'floor', 'active' => true];
         $s->keepaliveOk = '2026-12-07';
         $body = "Some text\n" . $s->toComment() . "\n";
         $back = RunState::fromIssueBody($body);
         $this->assertFalse($back->rebuilt);
         $this->assertSame(json_encode($s->toArray()), json_encode($back->toArray()));
-        $this->assertSame(2, $back->consecutive);
+        $this->assertSame('7.4', $back->floor);
         $this->assertSame(12, $back->tickets['drop-php@7.4']['issue']);
     }
 
@@ -104,20 +102,45 @@ final class HistoryAndStateTest extends TestCase
         $this->assertNotNull($merged->entries()[1]['dist']);
     }
 
-    public function testMergeKeepsEveryWeekAndTheNewestReadingOfEach(): void
+    public function testMergeFeedKeepsWeeksOnlyTheProjectHas(): void
     {
-        $branch = History::empty();
-        $branch->upsert('2026-11-30', '7.4', '7.2', ['7.4' => 6.0, '8.0' => 94.0], '2026-11-30T06:17:00+00:00', 'local');
-        $branch->upsert('2026-12-07', '7.4', '7.2', ['7.4' => 5.0, '8.0' => 95.0], '2026-12-07T09:00:00+00:00', 'local');
-        $artifact = History::empty();
-        $artifact->upsert('2026-12-07', '7.4', '7.2', ['7.4' => 9.0, '8.0' => 91.0], '2026-12-07T06:17:00+00:00', 'local');
-        $artifact->upsert('2026-12-14', '7.4', '7.2', ['7.4' => 4.0, '8.0' => 96.0], '2026-12-14T06:17:00+00:00', 'local');
+        $feed = History::empty();
+        $feed->upsert('2026-12-07', null, '7.2', ['7.4' => 5.0, '8.0' => 95.0], 'x', 'feed');
+        $local = History::empty();
+        $local->upsert('2026-11-30', '7.4', '7.2', ['7.4' => 6.0, '8.0' => 94.0], 'x', 'direct', 'approaching');
+        $merged = History::mergeFeed($feed, $local);
+        $this->assertSame(['2026-11-30', '2026-12-07'], array_column($merged->entries(), 'week'));
+        $this->assertSame('approaching', $merged->entries()[0]['state']);
+    }
 
-        $merged = History::merge($branch, $artifact);
-        $this->assertSame(['2026-11-30', '2026-12-07', '2026-12-14'], array_column($merged->entries(), 'week'));
-        // The branch's rerun of 2026-12-07 is newer than the artifact's reading.
-        $this->assertEqualsWithDelta(5.0, $merged->find('2026-12-07')['dist']['7.4'] ?? null, 0.001);
-        $this->assertSame($branch->toJson(), History::merge($branch, $branch)->toJson());
+    public function testWeeksMustBeMondaysAndNotInTheFuture(): void
+    {
+        $json = '[{"week":"2026-12-07","dist":{"7.4":5,"8.0":95}},{"week":"2026-12-08","dist":{"7.4":5,"8.0":95}},'
+            . '{"week":"2026-02-30","dist":{"7.4":5,"8.0":95}},{"week":"2099-01-05","dist":{"7.4":0,"8.0":100}}]';
+        $this->assertSame(['2026-12-07', '2099-01-05'], array_column(History::fromJson($json)->entries(), 'week'));
+        $this->assertSame(['2026-12-07'], array_column(History::fromJson($json, '2026-12-07')->entries(), 'week'));
+    }
+
+    public function testStreakCountsConsecutiveWeeksAndSkipsNoDataWeeks(): void
+    {
+        $h = History::empty();
+        foreach ([['2026-11-16', 3.0], ['2026-11-23', 6.0], ['2026-11-30', 4.0], ['2026-12-07', null], ['2026-12-14', 4.0]] as [$week, $old]) {
+            $h->upsert($week, '7.4', null, $old === null ? null : ['7.4' => $old, '8.0' => 100 - $old], 'x', 's');
+        }
+        $below = fn(array $d): bool => Usage::shareAtOrBelow($d, '7.4') < 5;
+        $this->assertSame(2, $h->streak('2026-12-14', $below));
+        // An earlier reading week counts only up to that week, so it can't add to the count.
+        $this->assertSame(1, $h->streak('2026-11-30', $below));
+        $this->assertSame(0, $h->invalidStreak('2026-12-14'));
+        $this->assertSame(1, $h->invalidStreak('2026-12-07'));
+    }
+
+    public function testStreakStopsAtAMissingWeek(): void
+    {
+        $h = History::empty();
+        $h->upsert('2026-01-05', '7.4', null, ['7.4' => 4.0, '8.0' => 96.0], 'x', 's');
+        $h->upsert('2026-05-25', '7.4', null, ['7.4' => 4.0, '8.0' => 96.0], 'x', 's');
+        $this->assertSame(1, $h->streak('2026-05-25', fn(array $d): bool => true));
     }
 
     public function testMalformedHistoryEntriesDropped(): void

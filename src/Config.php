@@ -12,12 +12,12 @@ namespace WpPhpFloorMonitor;
  */
 final class Config
 {
-    public const DEFAULT_FEED_URL = 'https://raw.githubusercontent.com/superspaceiso/wp-php-floor-monitor/monitor-data/history.json';
+    public const string DEFAULT_FEED_URL = 'https://raw.githubusercontent.com/superspaceiso/wp-php-floor-monitor/monitor-data/history.json';
 
-    public const FLOOR_STATES = ['approaching', 'ready', 'core_dropped'];
-    public const CEILING_STATES = ['ceiling_emerging', 'ceiling_adopted'];
+    public const array FLOOR_STATES = ['approaching', 'ready', 'core_dropped'];
+    public const array CEILING_STATES = ['ceiling_emerging', 'ceiling_adopted'];
 
-    private const DEFAULTS = [
+    private const array DEFAULTS = [
         'floor' => null,
         'next' => null,
         'ready_below_percent' => 5,
@@ -40,17 +40,46 @@ final class Config
         'tickets' => [],
     ];
 
-    private const CEILING_DEFAULTS = [
+    private const array CEILING_DEFAULTS = [
         'version' => null,
         'notice_above_percent' => 1,
         'ready_above_percent' => 5,
         'consecutive_weeks' => 2,
     ];
 
-    private const TICKET_FIELDS = ['id', 'when', 'title', 'template', 'labels', 'assignees', 'milestone'];
+    /** Accepted so existing configs keep working, but no longer used. */
+    private const array DEPRECATED = [
+        'snooze_weeks' => 'snooze_weeks is no longer used: a ticket is opened once and never reopened or commented on again, so closing it is final. Remove it from the config.',
+    ];
 
-    /** @param array<string, mixed> $values */
-    private function __construct(private array $values) {}
+    private const array TICKET_FIELDS = ['id', 'when', 'title', 'template', 'labels', 'assignees', 'milestone'];
+
+    /**
+     * @param list<string> $floorSources
+     * @param array{title: string, labels: list<string>, pin: bool} $trackingIssue
+     * @param array{version: string, notice_above_percent: int|float, ready_above_percent: int|float, consecutive_weeks: int}|null $ceiling
+     * @param list<array{id: string, when: list<string>, title: string, template: ?string, labels: list<string>, assignees: list<string>, milestone: ?string}> $tickets
+     * @param list<string> $deprecations messages for deprecated fields the config still sets
+     */
+    private function __construct(
+        /** Configured floor, or null when it comes only from floor_sources. */
+        public readonly ?string $floor,
+        public readonly ?string $next,
+        public readonly float $readyBelow,
+        public readonly float $warnBelow,
+        public readonly int $consecutiveWeeks,
+        public readonly int $historyWeeks,
+        public readonly int $tableWeeks,
+        public readonly bool $showNext,
+        public readonly string $dataBranch,
+        public readonly string $historySource,
+        public readonly string $historyFeedUrl,
+        public readonly array $floorSources,
+        public readonly array $trackingIssue,
+        public readonly ?array $ceiling,
+        public readonly array $tickets,
+        public readonly array $deprecations,
+    ) {}
 
     public static function fromFile(string $path): self
     {
@@ -72,6 +101,7 @@ final class Config
             throw new ConfigException('Unknown config field(s): ' . implode(', ', $unknown));
         }
 
+        $deprecations = array_values(array_intersect_key(self::DEPRECATED, $raw));
         $v = array_replace(self::DEFAULTS, $raw);
         $v['tracking_issue'] = self::parseTrackingIssue($raw['tracking_issue'] ?? []);
 
@@ -94,6 +124,10 @@ final class Config
             }
         }
 
+        if ($v['floor'] !== null && $v['next'] !== null && Version::compare($v['next'], $v['floor']) <= 0) {
+            throw new ConfigException('next must be a newer PHP version than floor');
+        }
+
         foreach (['ready_below_percent', 'warn_below_percent'] as $key) {
             self::assertPercent($v, $key);
         }
@@ -108,7 +142,7 @@ final class Config
         if (!is_bool($v['show_next'])) {
             throw new ConfigException('show_next must be true or false');
         }
-        if (!is_string($v['data_branch']) || !preg_match('#^[A-Za-z0-9._/-]+$#', $v['data_branch'])) {
+        if (!is_string($v['data_branch']) || !self::isBranchName($v['data_branch'])) {
             throw new ConfigException('data_branch must be a branch name');
         }
         if (!in_array($v['history_source'], ['shared', 'local'], true)) {
@@ -120,6 +154,9 @@ final class Config
 
         if ($v['ceiling'] !== null) {
             $v['ceiling'] = self::parseCeiling($v['ceiling']);
+            if ($v['floor'] !== null && Version::compare($v['ceiling']['version'], $v['floor']) <= 0) {
+                throw new ConfigException('ceiling.version must be a newer PHP version than floor');
+            }
         }
 
         if (!is_array($v['tickets']) || !array_is_list($v['tickets'])) {
@@ -135,8 +172,33 @@ final class Config
             $ids[$id] = true;
         }
 
-        return new self($v);
+        return new self(
+            floor: $v['floor'],
+            next: $v['next'],
+            readyBelow: (float) $v['ready_below_percent'],
+            warnBelow: (float) $v['warn_below_percent'],
+            consecutiveWeeks: $v['consecutive_weeks'],
+            historyWeeks: $v['history_weeks'],
+            tableWeeks: $v['table_weeks'],
+            showNext: $v['show_next'],
+            dataBranch: $v['data_branch'],
+            historySource: $v['history_source'],
+            historyFeedUrl: $v['history_feed_url'],
+            floorSources: $floorSources,
+            trackingIssue: $v['tracking_issue'],
+            ceiling: $v['ceiling'],
+            tickets: $v['tickets'],
+            deprecations: $deprecations,
+        );
     }
+
+    /** Git's ref rules, for the characters a config should use. */
+    private static function isBranchName(string $name): bool
+    {
+        return preg_match('#^[A-Za-z0-9._/-]+$#', $name) === 1
+            && !preg_match('#(^[-/.])|(/$)|(\.\.)|(//)|(/\.)|(\.lock$)|(\.lock/)|(\.$)#', $name);
+    }
+
 
     /** @return array{title: string, labels: list<string>, pin: bool} */
     private static function parseTrackingIssue(mixed $raw): array
@@ -269,95 +331,5 @@ final class Config
                 throw new ConfigException("{$name} must be a list of non-empty strings");
             }
         }
-    }
-
-    public function get(string $key): mixed
-    {
-        return $this->values[$key];
-    }
-
-    /** Configured floor, or null when it comes only from floor_sources. */
-    public function floor(): ?string
-    {
-        return $this->values['floor'];
-    }
-
-    public function next(): ?string
-    {
-        return $this->values['next'];
-    }
-
-    public function readyBelow(): float
-    {
-        return (float) $this->values['ready_below_percent'];
-    }
-
-    public function warnBelow(): float
-    {
-        return (float) $this->values['warn_below_percent'];
-    }
-
-    public function consecutiveWeeks(): int
-    {
-        return $this->values['consecutive_weeks'];
-    }
-
-    public function snoozeWeeks(): int
-    {
-        return $this->values['snooze_weeks'];
-    }
-
-    public function historyWeeks(): int
-    {
-        return $this->values['history_weeks'];
-    }
-
-    public function tableWeeks(): int
-    {
-        return $this->values['table_weeks'];
-    }
-
-    public function showNext(): bool
-    {
-        return $this->values['show_next'];
-    }
-
-    public function dataBranch(): string
-    {
-        return $this->values['data_branch'];
-    }
-
-    public function historySource(): string
-    {
-        return $this->values['history_source'];
-    }
-
-    public function historyFeedUrl(): string
-    {
-        return $this->values['history_feed_url'];
-    }
-
-    /** @return list<string> */
-    public function floorSources(): array
-    {
-        return $this->values['floor_sources'];
-    }
-
-    /** @return array{title: string, labels: list<string>, pin: bool} */
-    public function trackingIssue(): array
-    {
-        return $this->values['tracking_issue'];
-    }
-
-    /** @return array{version: string, notice_above_percent: int|float, ready_above_percent: int|float, consecutive_weeks: int}|null */
-    public function ceilingConfig(): ?array
-    {
-        return $this->values['ceiling'];
-    }
-
-    /** @return list<array{id: string, when: list<string>, title: string, template: ?string, labels: list<string>, assignees: list<string>, milestone: ?string}> */
-    public function tickets(): array
-    {
-        return $this->values['tickets'];
     }
 }

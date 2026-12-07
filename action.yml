@@ -13,7 +13,7 @@ inputs:
     description: Print planned changes; write nothing.
     default: 'false'
   github-token:
-    description: Token used by the gh CLI.
+    description: Token used for GitHub API calls.
     default: ${{ github.token }}
   keepalive:
     description: Re-enable the calling workflow each run so GitHub's 60-day inactivity rule never stops it.
@@ -50,19 +50,17 @@ runs:
         INPUT_CONFIG: ${{ inputs.config }}
         INPUT_DRY_RUN: ${{ inputs.dry-run }}
         INPUT_KEEPALIVE: ${{ inputs.keepalive }}
+        GITHUB_API_URL: ${{ github.api_url }}
         GITHUB_WORKFLOW_REF: ${{ github.workflow_ref }}
         ACTION_PATH: ${{ github.action_path }}
       run: php "$ACTION_PATH/bin/wp-php-floor-monitor.php"
 
-    # Raw bad responses go in a per-run artifact. The chart and history, when the
-    # data branch push was refused, go in wp-php-floor-monitor-data: the next run
-    # finds the newest artifact by that name and reads the history back.
+    # Raw bad responses from WordPress.org go in a per-run artifact, for debugging.
     - id: artifacts
       if: always()
       shell: bash
       run: |
         if [ -d "$RUNNER_TEMP/wp-php-floor-monitor" ]; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
-        if [ -d "$RUNNER_TEMP/wp-php-floor-monitor-data" ]; then echo "data=true" >> "$GITHUB_OUTPUT"; fi
 
     - if: always() && steps.artifacts.outputs.found == 'true'
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -71,10 +69,3 @@ runs:
         path: ${{ runner.temp }}/wp-php-floor-monitor
         retention-days: 30
 
-    - if: always() && steps.artifacts.outputs.data == 'true'
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-      with:
-        name: wp-php-floor-monitor-data
-        path: ${{ runner.temp }}/wp-php-floor-monitor-data
-        retention-days: 30
-        overwrite: true

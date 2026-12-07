@@ -21,13 +21,15 @@ final class FakeGitHub extends GitHub
     public array $labels = [];
     /** @var array<string, array<string, string>> branch => path => content */
     public array $branches = [];
+    /** @var list<array{title: string, number: int}> open milestones */
+    public array $milestones = [['title' => 'Next major', 'number' => 3]];
     /** @var list<string> */
     public array $enabledWorkflows = [];
     public bool $refuseBranchPush = false;
     public bool $refuseWorkflowEnable = false;
-    /** @var list<array{id: int, name: string, created_at: string, expired: bool, zip: string}> */
-    public array $artifacts = [];
-    public bool $refuseArtifacts = false;
+    /** Throw on the first call matching this regex (against "METHOD path"), to test a run that fails partway. */
+    public ?string $failOn = null;
+    public string $defaultBranch = 'main';
     /** @var list<string> */
     public array $calls = [];
 
@@ -48,33 +50,13 @@ final class FakeGitHub extends GitHub
         $this->issues[$number]['closed_at'] = $closedAt;
     }
 
-    /** What actions/upload-artifact does with a directory at the end of a run. */
-    public function uploadArtifact(string $name, string $dir, string $createdAt): void
-    {
-        $files = [];
-        foreach (glob($dir . '/*') ?: [] as $file) {
-            $files[basename($file)] = (string) file_get_contents($file);
-        }
-        $this->artifacts[] = ['id' => 100 + count($this->artifacts), 'name' => $name, 'created_at' => $createdAt, 'expired' => false, 'zip' => ZipWriter::build($files, descriptor: true)];
-    }
-
-    protected function callRaw(string $path): string
-    {
-        $this->calls[] = "GET {$path}";
-        if ($this->refuseArtifacts) {
-            throw new GitHubException('HTTP 403: Resource not accessible by integration', 403);
-        }
-        foreach ($this->artifacts as $a) {
-            if ($path === "repos/acme/plugin/actions/artifacts/{$a['id']}/zip") {
-                return $a['zip'];
-            }
-        }
-        throw new GitHubException('HTTP 404', 404);
-    }
-
     protected function call(string $method, string $path, ?array $payload): array
     {
         $this->calls[] = "{$method} {$path}";
+        if ($this->failOn !== null && preg_match($this->failOn, "{$method} {$path}")) {
+            $this->failOn = null;
+            throw new GitHubException('HTTP 502: injected failure', 502);
+        }
         $payload ??= [];
         $repo = 'repos/acme/plugin/';
         if ($path === 'graphql') {
@@ -84,14 +66,21 @@ final class FakeGitHub extends GitHub
         [$route, $query] = array_pad(explode('?', $p, 2), 2, '');
         parse_str($query, $q);
 
+        if ($p === '' && $method === 'GET') {
+            return ['full_name' => 'acme/plugin', 'default_branch' => $this->defaultBranch];
+        }
         if ($method === 'GET' && $route === 'issues') {
-            $label = $q['labels'] ?? '';
-            return array_values(array_filter($this->issues, fn(array $i): bool => $i['state'] === 'open' && in_array($label, $i['labels'], true)));
+            $label = $q['labels'] ?? null;
+            $state = $q['state'] ?? 'open';
+            $list = array_filter($this->issues, fn(array $i): bool => ($state === 'all' || $i['state'] === $state) && ($label === null || in_array($label, $i['labels'], true)));
+            krsort($list);
+            return array_slice(array_values($list), ((int) ($q['page'] ?? 1) - 1) * 100, 100);
         }
         if ($method === 'POST' && $route === 'issues') {
             $n = $this->nextIssue++;
             $this->issues[$n] = ['number' => $n, 'node_id' => "I_{$n}", 'title' => $payload['title'], 'body' => $payload['body'],
-                'labels' => $payload['labels'] ?? [], 'assignees' => $payload['assignees'] ?? [], 'state' => 'open', 'state_reason' => null, 'closed_at' => null];
+                'labels' => $payload['labels'] ?? [], 'assignees' => $payload['assignees'] ?? [], 'state' => 'open', 'state_reason' => null, 'closed_at' => null,
+                'user' => ['login' => 'github-actions[bot]', 'type' => 'Bot']];
             return $this->issues[$n];
         }
         if (preg_match('#^issues/(\d+)$#', $route, $m)) {
@@ -119,7 +108,7 @@ final class FakeGitHub extends GitHub
             return [];
         }
         if ($route === 'milestones') {
-            return [['title' => 'Next major', 'number' => 3]];
+            return array_slice($this->milestones, ((int) ($q['page'] ?? 1) - 1) * 100, 100);
         }
         if ($method === 'GET' && preg_match('#^contents/(.+)$#', $route, $m)) {
             $ref = is_string($q['ref'] ?? null) ? $q['ref'] : '';
@@ -159,16 +148,6 @@ final class FakeGitHub extends GitHub
             $tree = substr($payload['sha'], 2);
             $this->branches[$branch] = array_replace($this->branches[$branch] ?? [], $this->objects[$tree]);
             return [];
-        }
-        if ($method === 'GET' && $route === 'actions/artifacts') {
-            if ($this->refuseArtifacts) {
-                throw new GitHubException('HTTP 403: Resource not accessible by integration', 403);
-            }
-            $list = array_values(array_filter($this->artifacts, fn(array $a): bool => $a['name'] === ($q['name'] ?? null)));
-            return ['total_count' => count($list), 'artifacts' => array_map(
-                fn(array $a): array => ['id' => $a['id'], 'name' => $a['name'], 'created_at' => $a['created_at'], 'expired' => $a['expired'], 'workflow_run' => ['id' => 9000 + $a['id']]],
-                array_reverse($list),
-            )];
         }
         if ($method === 'PUT' && preg_match('#^actions/workflows/(.+)/enable$#', $route, $m)) {
             if ($this->refuseWorkflowEnable) {

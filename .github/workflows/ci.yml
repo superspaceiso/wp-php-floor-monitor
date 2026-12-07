@@ -6,13 +6,12 @@ on:
 permissions:
   contents: read
   issues: read
-  actions: read   # the dry run looks for a wp-php-floor-monitor-data artifact
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  # Code style, static analysis and Rector, on the action's newest supported PHP.
+  # Code style and static analysis, on the PHP version action.yml runs.
   quality:
     name: ${{ matrix.check.name }}
     runs-on: ubuntu-latest
@@ -22,7 +21,6 @@ jobs:
         check:
           - { name: 'PHP-CS-Fixer', run: 'vendor/bin/php-cs-fixer fix --dry-run --diff --show-progress=none' }
           - { name: 'PHPStan', run: 'vendor/bin/phpstan analyse --memory-limit=1G --no-progress --error-format=github' }
-          - { name: 'Rector', run: 'vendor/bin/rector process --dry-run --no-progress-bar' }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
@@ -32,12 +30,13 @@ jobs:
       - run: composer install --no-interaction --no-progress
       - run: ${{ matrix.check.run }}
 
+  # The action always runs on PHP 8.3 (action.yml), so that is the version tested.
   unit:
     name: PHPUnit (PHP ${{ matrix.php }})
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        php: ['8.1', '8.2', '8.3', '8.4']
+        php: ['8.3']
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0

@@ -1,6 +1,7 @@
-# Runs the monitor on this repository every week, fetching WordPress.org once,
-# and publishes the full history as the shared feed projects read by default:
-# history.json on the monitor-data branch, and as a release asset.
+# Publishes the shared history feed projects read by default: one WordPress.org
+# reading per week, appended to history.json on the monitor-data branch.
+# Runs bin/publish-feed.php, which reads nothing but WordPress.org, so no
+# project config, issue or artifact can reach the feed.
 name: Publish shared history feed
 on:
   schedule:
@@ -8,8 +9,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
-  issues: write
-  actions: write
 concurrency:
   group: publish-feed
   cancel-in-progress: false
@@ -20,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # Only the feed GitHub App may write to monitor-data (see
-      # .github/rulesets/README.md), so the monitor runs with its token.
+      # .github/rulesets/README.md), so the publisher runs with its token.
       # Falls back to the workflow token until the app is configured.
       - id: app-token
         if: vars.FEED_APP_ID != ''
@@ -28,16 +27,13 @@ jobs:
         with:
           app-id: ${{ vars.FEED_APP_ID }}
           private-key: ${{ secrets.FEED_APP_PRIVATE_KEY }}
-      - uses: ./
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
-          config: .github/wp-php-floor-monitor.json
-          github-token: ${{ steps.app-token.outputs.token || github.token }}
-      - name: Upload history.json as a release asset
+          php-version: '8.3'
+          coverage: none
+          tools: none
+      - name: Publish history.json
         env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        run: |
-          gh api "repos/$REPO/contents/history.json?ref=monitor-data" -H 'Accept: application/vnd.github.raw' > history.json
-          gh release view history-feed --repo "$REPO" >/dev/null 2>&1 \
-            || gh release create history-feed --repo "$REPO" --title 'Shared PHP usage history' --notes 'Updated weekly by the publish-feed workflow.' --latest=false
-          gh release upload history-feed history.json --repo "$REPO" --clobber
+          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
+          FEED_BRANCH: monitor-data
+        run: php bin/publish-feed.php

@@ -2,11 +2,12 @@
 
 declare(strict_types=1);
 
-namespace WpPhpFloorMonitor;
+namespace WpPhpFloorMonitor\Tests\Support;
+
+use WpPhpFloorMonitor\Http;
 
 /**
- * Serves recorded responses instead of calling the network.
- * Used by tests and by the action's own dry-run workflow.
+ * Serves recorded responses instead of calling the network, for tests.
  */
 final class FixtureHttp extends Http
 {
@@ -23,16 +24,5 @@ final class FixtureHttp extends Http
             return ['status' => 0, 'body' => '', 'error' => 'fixture: unreachable'];
         }
         return ['status' => 200, 'body' => (string) file_get_contents($file), 'error' => null];
-    }
-
-    /** Map the standard endpoints to files in a fixture directory. */
-    public static function fromDirectory(string $dir, string $feedUrl): self
-    {
-        $dir = rtrim($dir, '/');
-        return new self([
-            WordPressOrg::STATS_URL => $dir . '/stats-php.json',
-            WordPressOrg::CORE_URL => $dir . '/version-check.json',
-            $feedUrl => is_file($dir . '/history-feed.json') ? $dir . '/history-feed.json' : null,
-        ]);
     }
 }

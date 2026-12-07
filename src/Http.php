@@ -9,11 +9,14 @@ namespace WpPhpFloorMonitor;
  */
 class Http
 {
+    /** Largest response read; the stats, version-check and feed are all well under this. */
+    private const MAX_BYTES = 5 * 1024 * 1024;
+
     /** @param non-empty-string $userAgent */
     public function __construct(
         private readonly string $userAgent,
         private readonly int $timeout = 10,
-        private readonly int $retries = 3,
+        private readonly int $retries = 1,
         private readonly int $backoffSeconds = 2,
     ) {}
 
@@ -58,6 +61,8 @@ class Http
             CURLOPT_TIMEOUT => $this->timeout,
             CURLOPT_USERAGENT => $this->userAgent,
             CURLOPT_HTTPHEADER => ['Accept: application/json'],
+            CURLOPT_NOPROGRESS => false,
+            CURLOPT_XFERINFOFUNCTION => fn($ch, int $downTotal, int $down): int => $down > self::MAX_BYTES ? 1 : 0,
         ]);
         $body = curl_exec($ch);
         $status = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
