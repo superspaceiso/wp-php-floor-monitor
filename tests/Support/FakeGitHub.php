@@ -142,7 +142,7 @@ final class FakeGitHub extends GitHub
         }
         if (($method === 'POST' && $route === 'git/refs') || ($method === 'PATCH' && str_starts_with($route, 'git/refs/heads/'))) {
             if ($this->refuseBranchPush) {
-                throw new GitHubException('HTTP 403: Repository rule violations found', 403);
+                throw new GitHubException("{$method} {$path}: HTTP 422: Repository rule violations found Cannot update this protected ref.", 422);
             }
             $branch = $method === 'POST' ? substr($payload['ref'], strlen('refs/heads/')) : rawurldecode(substr($route, strlen('git/refs/heads/')));
             $tree = substr($payload['sha'], 2);
