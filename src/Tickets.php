@@ -10,25 +10,29 @@ namespace WpPhpFloorMonitor;
  */
 final class Tickets
 {
-    public const array BASELINE_FLOOR = [
-        'id' => 'drop-php',
-        'when' => ['ready', 'core_dropped'],
-        'title' => 'Drop PHP {{floor}} compatibility',
-        'template' => null,
-        'labels' => ['php-floor:move'],
-        'assignees' => [],
-        'milestone' => null,
+    /** The ticket each watch gets when the config defines none for it, and its template. */
+    public const array BASELINES = [
+        Watch::FLOOR => [
+            'id' => 'drop-php',
+            'when' => ['ready', 'core_dropped'],
+            'title' => 'Drop PHP {{floor}} compatibility',
+            'template' => null,
+            'labels' => ['php-floor:move'],
+            'assignees' => [],
+            'milestone' => null,
+        ],
+        Watch::CEILING => [
+            'id' => 'add-php',
+            'when' => ['ceiling_adopted'],
+            'title' => 'Add PHP {{ceiling}} support',
+            'template' => null,
+            'labels' => ['php-floor:ceiling'],
+            'assignees' => [],
+            'milestone' => null,
+        ],
     ];
 
-    public const array BASELINE_CEILING = [
-        'id' => 'add-php',
-        'when' => ['ceiling_adopted'],
-        'title' => 'Add PHP {{ceiling}} support',
-        'template' => null,
-        'labels' => ['php-floor:ceiling'],
-        'assignees' => [],
-        'milestone' => null,
-    ];
+    private const array BASELINE_TEMPLATES = [Watch::FLOOR => 'drop-php.md', Watch::CEILING => 'add-php.md'];
 
     /** @var list<array<string, mixed>> definitions with 'scope' and 'body' added */
     private array $definitions = [];
@@ -40,50 +44,51 @@ final class Tickets
      */
     public function __construct(Config $config, string $projectRoot, string $actionRoot)
     {
-        $configured = $config->tickets;
-        $hasCeiling = $config->ceiling !== null;
-
-        $hasFloorTicket = false;
-        $hasCeilingTicket = false;
-        foreach ($configured as $t) {
-            if (array_intersect($t['when'], Config::CEILING_STATES) !== []) {
-                $hasCeilingTicket = true;
-            } else {
-                $hasFloorTicket = true;
+        $watches = $config->ceiling !== null ? [Watch::FLOOR, Watch::CEILING] : [Watch::FLOOR];
+        $configured = [];
+        foreach ($config->tickets as $t) {
+            $configured[] = $t + ['scope' => self::scopeOf($t['when'])];
+        }
+        foreach ($watches as $watch) {
+            if (!in_array($watch, array_column($configured, 'scope'), true)) {
+                $configured[] = self::BASELINES[$watch] + ['scope' => $watch];
             }
         }
-        if (!$hasFloorTicket) {
-            $configured[] = self::BASELINE_FLOOR;
-        }
-        if ($hasCeiling && !$hasCeilingTicket) {
-            $configured[] = self::BASELINE_CEILING;
-        }
-
-        $floorAllowed = Template::FLOOR_PLACEHOLDERS;
-        $ceilingAllowed = array_merge(Template::FLOOR_PLACEHOLDERS, Template::CEILING_PLACEHOLDERS);
 
         foreach ($configured as $t) {
-            $scope = array_intersect($t['when'], Config::CEILING_STATES) !== [] ? 'ceiling' : 'floor';
-            $allowed = $scope === 'ceiling' ? $ceilingAllowed : $floorAllowed;
+            $scope = $t['scope'];
+            $allowed = $scope === Watch::CEILING
+                ? array_merge(Template::FLOOR_PLACEHOLDERS, Template::CEILING_PLACEHOLDERS)
+                : Template::FLOOR_PLACEHOLDERS;
 
             if ($t['template'] !== null) {
                 $path = RepoPath::file($projectRoot, $t['template'], "Template for ticket \"{$t['id']}\"");
                 $body = (string) file_get_contents($path);
                 $where = $t['template'];
             } else {
-                $file = $scope === 'ceiling' ? 'add-php.md' : 'drop-php.md';
+                $file = self::BASELINE_TEMPLATES[$scope];
                 $body = (string) file_get_contents(rtrim($actionRoot, '/') . '/templates/' . $file);
                 $where = "baseline template {$file}";
             }
             Template::assertKnown($t['title'], $allowed, "title of ticket \"{$t['id']}\"");
             Template::assertKnown($body, $allowed, $where);
 
-            $t['scope'] = $scope;
             $t['body'] = $body;
             $this->definitions[] = $t;
         }
 
         Template::assertKnown($config->trackingIssue['title'], Template::FLOOR_PLACEHOLDERS, 'tracking_issue.title');
+    }
+
+    /**
+     * Which watch a ticket belongs to, from the states in its "when" (Config
+     * doesn't allow floor and ceiling states in one ticket).
+     *
+     * @param list<string> $when
+     */
+    private static function scopeOf(array $when): string
+    {
+        return array_intersect($when, Config::CEILING_STATES) !== [] ? Watch::CEILING : Watch::FLOOR;
     }
 
     /** @return list<array<string, mixed>> */
@@ -100,24 +105,19 @@ final class Tickets
      * as not planned, is the maintainers' answer. When the floor moves, the
      * monitor comments on the old floor's tickets and watches the new one.
      *
-     * @param array{floor: string, ceiling: ?string, floor_state: string, ceiling_state: ?string} $ctx
+     * @param array<string, array{watch: Watch, state: string}> $watches this run's watches by id, with their states
      * @return list<array{definition: array<string, mixed>, key: string}>
      */
-    public function due(RunState $state, array $ctx): array
+    public function due(RunState $state, array $watches): array
     {
         $due = [];
         foreach ($this->definitions as $def) {
-            if ($def['scope'] === 'ceiling') {
-                if ($ctx['ceiling'] === null || $ctx['ceiling_state'] === null) {
-                    continue;
-                }
-                $key = RunState::ticketKey($def['id'], 'ceiling-' . $ctx['ceiling']);
-                $current = $ctx['ceiling_state'];
-            } else {
-                $key = RunState::ticketKey($def['id'], $ctx['floor']);
-                $current = $ctx['floor_state'];
+            $w = $watches[$def['scope']] ?? null;
+            if ($w === null) {
+                continue;
             }
-            if (in_array($current, $def['when'], true) && !isset($state->tickets[$key])) {
+            $key = RunState::ticketKey($def['id'], $w['watch']->ticketScope());
+            if (in_array($w['state'], $def['when'], true) && !isset($state->tickets[$key])) {
                 $due[] = ['definition' => $def, 'key' => $key];
             }
         }

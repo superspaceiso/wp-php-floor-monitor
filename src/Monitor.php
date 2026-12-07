@@ -75,19 +75,28 @@ final class Monitor
         $dist = $entry['dist'] ?? null;
         $coreMin = $entry['core_min'] ?? null;
 
-        // 6. States, with the week counts derived from the history.
-        $share = $dist === null ? null : Usage::shareAtOrBelow($dist, $floor);
-        $weeksBelow = $history->streak($readingWeek, fn(array $d): bool => Usage::shareAtOrBelow($d, $floor) < $this->config->readyBelow);
-        $floorState = Rules::floorState($share, $coreMin, $floor, $weeksBelow, $this->config->warnBelow, $this->config->consecutiveWeeks);
-        $ceiling = $this->config->ceiling;
-        $ceilingShare = null;
-        $ceilingState = null;
-        $weeksAbove = 0;
-        if ($ceiling !== null) {
-            $ceilingShare = $dist === null ? null : Usage::shareAtOrAbove($dist, $ceiling['version']);
-            $weeksAbove = $history->streak($readingWeek, fn(array $d): bool => Usage::shareAtOrAbove($d, $ceiling['version']) >= (float) $ceiling['ready_above_percent']);
-            $ceilingState = Rules::ceilingState($ceilingShare, $weeksAbove, $ceiling);
+        // 6. States. The floor and the optional ceiling are both watches, with
+        // their week counts derived from the history.
+        $watches = [Watch::FLOOR => Watch::floor($floor, $this->config)];
+        if ($this->config->ceiling !== null) {
+            $watches[Watch::CEILING] = Watch::ceiling($this->config->ceiling);
         }
+        /** @var array<string, array{watch: Watch, share: ?float, weeks: int, state: string, trigger: string}> $results */
+        $results = [];
+        foreach ($watches as $id => $watch) {
+            $watchShare = $dist === null ? null : $watch->share($dist);
+            $weeks = $history->streak($readingWeek, $watch->counts(...));
+            $watchState = $watch->state($watchShare, $weeks, $coreMin);
+            $results[$id] = [
+                'watch' => $watch,
+                'share' => $watchShare,
+                'weeks' => $weeks,
+                'state' => $watchState,
+                'trigger' => $watch->trigger($watchState, $watchShare, $weeks, $this->recentShares($history, $watch, $readingWeek), $coreMin),
+            ];
+        }
+        ['share' => $share, 'weeks' => $weeksBelow, 'state' => $floorState] = $results[Watch::FLOOR];
+        $ceiling = $results[Watch::CEILING] ?? null;
         if ($dist === null) {
             $this->notes[] = 'No data this week (' . Markdown::escape((string) $reading->error) . '). The count neither advances nor resets.';
         }
@@ -130,7 +139,6 @@ final class Monitor
             : null;
 
         // 8. Tickets.
-        $trigger = Report::floorTrigger($floorState, $floor, $share, $coreMin, $this->config->readyBelow, $this->config->warnBelow, $weeksBelow, $this->recentShares($history, $floor, $readingWeek));
         $values = [
             'floor' => $floor,
             'next' => $this->config->next ?? 'the next version',
@@ -140,36 +148,20 @@ final class Monitor
             'warn_below' => Markdown::num($this->config->warnBelow),
             'core_min' => $coreMin ?? 'unknown',
             'state' => Rules::LABELS[$floorState],
-            'trigger' => $trigger,
+            'trigger' => $results[Watch::FLOOR]['trigger'],
             'date' => $readingWeek,
             'tracking_issue' => $tracking['number'] > 0 ? '#' . $tracking['number'] : 'the tracking issue',
             'chart_url' => $chartUrl ?? '',
             'history_table' => $history->table($this->config->tableWeeks, $floor),
-            'ceiling' => $ceiling['version'] ?? '',
-            'ceiling_share' => $ceilingShare === null ? 'unknown' : Markdown::percent($ceilingShare),
+            'ceiling' => $ceiling['watch']->version ?? '',
+            'ceiling_share' => ($ceiling['share'] ?? null) === null ? 'unknown' : Markdown::percent($ceiling['share']),
         ];
-        if ($ceiling !== null) {
-            // Ceiling tickets get the ceiling's own trigger sentence.
-            $ceilingValues = ['trigger' => Report::ceilingTrigger(
-                (string) $ceilingState,
-                $ceiling['version'],
-                $ceilingShare,
-                (float) $ceiling['notice_above_percent'],
-                (float) $ceiling['ready_above_percent'],
-                $weeksAbove,
-            )] + $values;
-        }
 
         foreach ($floorComments as [$issue, $text]) {
             $this->github->comment($issue, $text);
         }
         $opened = [];
-        $due = $this->tickets->due($state, [
-            'floor' => $floor,
-            'ceiling' => $ceiling['version'] ?? null,
-            'floor_state' => $floorState,
-            'ceiling_state' => $ceilingState,
-        ]);
+        $due = $this->tickets->due($state, $results);
         foreach ($due as ['definition' => $def, 'key' => $key]) {
             $marker = Tickets::marker($key);
             $existing = $this->github->findIssueWithMarker($marker, $def['labels'][0] ?? null);
@@ -178,7 +170,8 @@ final class Monitor
                 $state->tickets[$key] = Tickets::newRecord($existing, $def['scope'], $today);
                 continue;
             }
-            $v = $def['scope'] === 'ceiling' ? ($ceilingValues ?? $values) : $values;
+            // Each ticket gets its own watch's trigger sentence.
+            $v = ['trigger' => $results[$def['scope']]['trigger']] + $values;
             $title = Template::render($def['title'], $v, false);
             $body = rtrim(Template::render($def['body'], $v)) . "\n\n" . $marker . "\n";
             $this->ensureLabels($def['labels']);
@@ -209,12 +202,9 @@ final class Monitor
         $body = Report::trackingBody([
             'chart' => MermaidChart::render(
                 $history,
-                $floor,
-                $this->config->next,
-                $this->config->showNext,
-                $this->config->readyBelow,
-                $this->config->warnBelow,
-                $ceiling,
+                $watches[Watch::FLOOR],
+                $watches[Watch::CEILING] ?? null,
+                $this->config->showNext ? $this->config->next : null,
             ),
             'floor' => $floor,
             'state' => $floorState,
@@ -223,9 +213,9 @@ final class Monitor
             'today' => $today,
             'ready_below' => $this->config->readyBelow,
             'consecutive' => $weeksBelow,
-            'ceiling' => $ceiling['version'] ?? null,
-            'ceiling_share' => $ceilingShare,
-            'ceiling_state' => $ceilingState,
+            'ceiling' => $ceiling['watch']->version ?? null,
+            'ceiling_share' => $ceiling['share'] ?? null,
+            'ceiling_state' => $ceiling['state'] ?? null,
             'keepalive_ok' => $state->keepaliveOk,
             'notes' => $this->notes,
             'history_table' => $values['history_table'],
@@ -372,12 +362,12 @@ final class Monitor
      *
      * @return list<float>
      */
-    private function recentShares(History $history, string $floor, string $week): array
+    private function recentShares(History $history, Watch $watch, string $week): array
     {
         $out = [];
         foreach ($history->entries() as $e) {
             if ($e['dist'] !== null && $e['week'] <= $week) {
-                $out[] = Usage::shareAtOrBelow($e['dist'], $floor);
+                $out[] = $watch->share($e['dist']);
             }
         }
         return $out;

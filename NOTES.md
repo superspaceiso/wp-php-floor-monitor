@@ -32,9 +32,10 @@ Where the spec was unclear, the code does the following. Each is easy to change.
    which GitHub renders in place, so it works in private repositories and nothing
    is published but `history.json`. It shows the last 52 weeks with data (Mermaid
    can't draw gaps or a legend, so no-data weeks are left out and a key follows
-   the chart). Beyond 13 weeks only months are labelled; other weeks get
-   zero-width-space labels, since Mermaid trims whitespace and merges equal
-   labels. `chart_url` and the `chart-url` output are the tracking issue's URL.
+   the chart). Grey lines mark each watch's ready and warning thresholds (for
+   the ceiling, `ready_above_percent` and `notice_above_percent`). Beyond 13
+   weeks only months are labelled; other weeks get zero-width-space labels,
+   since Mermaid trims whitespace and merges equal labels. `chart_url` and the `chart-url` output are the tracking issue's URL.
    Data branches from older versions keep a stale `php-floor.svg`; it can be
    deleted.
 8. **Keepalive** uses the REST endpoint `PUT /actions/workflows/<file>/enable`.

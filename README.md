@@ -183,7 +183,8 @@ bin/autoload.php              class loading for both entry points
 bin/record-fixtures.sh        re-record the WordPress.org fixtures
 src/Config.php                config loading, defaults and validation
 src/Usage.php                 share maths and validation
-src/Rules.php                 floor and ceiling states
+src/Watch.php                 one rule for the floor and the ceiling: share, state, trigger sentence
+src/Rules.php                 state names and labels
 src/RunState.php              hidden state block in the tracking issue
 src/History.php               history.json, and the week counts derived from it
 src/FeedPublisher.php         appends one WordPress.org reading a week to the feed
@@ -191,7 +192,7 @@ src/Week.php, Version.php     ISO week keys, PHP version parsing and comparison
 src/FloorSources.php          composer / plugin header / readme / theme floors
 src/RepoPath.php              keeps config paths (and symlinks) inside the checkout
 src/Tickets.php, Template.php ticket definitions, markers and template rendering
-src/Report.php                trigger sentences and tracking issue body
+src/Report.php                tracking issue body
 src/Markdown.php              escaping and tables for issue bodies
 src/Monitor.php               one weekly run, in the spec's step order
 src/Options.php, Reading.php  a run's workflow settings, and one week's reading

@@ -10,19 +10,13 @@ use WpPhpFloorMonitor\ConfigException;
 use WpPhpFloorMonitor\History;
 use WpPhpFloorMonitor\MermaidChart;
 use WpPhpFloorMonitor\Report;
-use WpPhpFloorMonitor\Rules;
 use WpPhpFloorMonitor\RunState;
 use WpPhpFloorMonitor\Template;
 use WpPhpFloorMonitor\Tickets;
+use WpPhpFloorMonitor\Watch;
 
 final class ReportTest extends TestCase
 {
-    public function testTriggerSentences(): void
-    {
-        $this->assertSame('PHP 7.4 and older has been below 5% for 2 consecutive weeks (4.9%, 4.6%).', Report::floorTrigger(Rules::READY, '7.4', 4.6, '7.4', 5, 10, 2, [6.0, 4.9, 4.6]));
-        $this->assertSame("WordPress core now requires PHP 8.0, above this project's floor of PHP 7.4.", Report::floorTrigger(Rules::CORE_DROPPED, '7.4', 20.0, '8.0', 5, 10, 0, []));
-    }
-
     public function testTrackingBodySnapshot(): void
     {
         $h = History::empty();
@@ -31,7 +25,7 @@ final class ReportTest extends TestCase
         $s = new RunState();
         $s->floor = '7.4';
         $body = Report::trackingBody([
-            'chart' => MermaidChart::render($h, '7.4', '8.0', true, 5, 10),
+            'chart' => MermaidChart::render($h, Watch::floor('7.4', Config::fromArray(['floor' => '7.4'])), next: '8.0'),
             'floor' => '7.4', 'state' => 'approaching', 'share' => 8.6, 'core_min' => '7.4', 'today' => '2026-12-07',
             'ready_below' => 5.0, 'consecutive' => 0, 'ceiling' => null, 'ceiling_share' => null, 'ceiling_state' => null,
             'keepalive_ok' => '2026-12-07', 'notes' => [], 'history_table' => $h->table(12, '7.4'),

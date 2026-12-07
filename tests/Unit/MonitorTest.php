@@ -255,6 +255,30 @@ final class MonitorTest extends TestCase
         $this->assertStringContainsString('Ceiling: PHP 8.5 and newer on 0.3%', (string) $this->tracking($gh)['body']);
     }
 
+    public function testCeilingTicketOpensAfterTwoWeeksWithItsOwnTrigger(): void
+    {
+        $gh = new FakeGitHub();
+        $config = ['history_source' => 'local', 'ceiling' => ['version' => '8.3']];
+        $r1 = $this->monitor($gh, '2026-12-07', 'stats-php.json', configOverrides: $config);
+        $this->assertSame('[]', $r1['outputs']['tickets-opened']);
+        $r2 = $this->monitor($gh, '2026-12-14', 'stats-php.json', configOverrides: $config);
+        $opened = json_decode($r2['outputs']['tickets-opened'], true);
+        $this->assertCount(1, $opened);
+
+        $ticket = $gh->issues[$opened[0]];
+        $this->assertSame('Add PHP 8.3 support', $ticket['title']);
+        $this->assertSame(['php-floor:ceiling'], $ticket['labels']);
+        $this->assertMatchesRegularExpression('/^PHP 8\.3 and newer has been at or above 5% for 2 consecutive weeks \([\d.]+%, [\d.]+%\)\./', (string) $ticket['body']);
+        $this->assertStringContainsString(Tickets::marker('add-php@ceiling-8.3'), (string) $ticket['body']);
+        $this->assertStringContainsString('Ceiling: PHP 8.3 and newer on', (string) $this->tracking($gh)['body']);
+        $this->assertStringContainsString('· Adopted', (string) $this->tracking($gh)['body']);
+
+        // The floor is unaffected, and a third week opens nothing new.
+        $this->assertSame('watching', $r2['outputs']['state']);
+        $r3 = $this->monitor($gh, '2026-12-21', 'stats-php.json', configOverrides: $config);
+        $this->assertSame('[]', $r3['outputs']['tickets-opened']);
+    }
+
     public function testRefusedDataBranchPushFailsTheRunAndTheWeekDoesNotCount(): void
     {
         $gh = new FakeGitHub();

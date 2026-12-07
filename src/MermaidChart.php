@@ -27,32 +27,26 @@ final class MermaidChart
     private const string THRESHOLD_COLOUR = '#8c959f';
 
     /**
-     * @param array{version: string, notice_above_percent: int|float, ready_above_percent: int|float}|null $ceiling
+     * @param ?string $next a version to draw "and older" for too, without thresholds
      * @return ?string markdown (the mermaid block and its key), or null when there's no data yet
      */
-    public static function render(
-        History $history,
-        string $floor,
-        ?string $next,
-        bool $showNext,
-        float $readyBelow,
-        float $warnBelow,
-        ?array $ceiling = null,
-    ): ?string {
+    public static function render(History $history, Watch $floor, ?Watch $ceiling = null, ?string $next = null): ?string
+    {
         $entries = array_values(array_filter($history->entries(), fn(array $e): bool => $e['dist'] !== null));
         $entries = array_slice($entries, -self::MAX_WEEKS);
         if ($entries === []) {
             return null;
         }
 
-        // id => [label, share of sites for one week's distribution]
-        $lines = ['floor' => ["PHP {$floor} or older", fn(array $d): float => Usage::shareAtOrBelow($d, $floor)]];
-        if ($showNext && $next !== null) {
+        $watches = array_filter([$floor, $ceiling]);
+
+        // id => [label, share of sites for one week's distribution], in drawing order.
+        $lines = ['floor' => ["PHP {$floor->version} or older", $floor->share(...)]];
+        if ($next !== null) {
             $lines['next'] = ["PHP {$next} or older", fn(array $d): float => Usage::shareAtOrBelow($d, $next)];
         }
         if ($ceiling !== null) {
-            $version = $ceiling['version'];
-            $lines['ceiling'] = ["PHP {$version} or newer", fn(array $d): float => Usage::shareAtOrAbove($d, $version)];
+            $lines['ceiling'] = ["PHP {$ceiling->version} or newer", $ceiling->share(...)];
         }
         /** @var array<string, array{label: string, values: list<float>}> $series */
         $series = [];
@@ -63,13 +57,12 @@ final class MermaidChart
             ];
         }
 
-        // Reference lines, one per distinct value.
+        // Each watch's ready and warning thresholds, one line per distinct value.
         $thresholds = [];
-        foreach ([[$readyBelow, "{$floor} ready"], [$warnBelow, "{$floor} approaching"]] as [$value, $label]) {
-            $thresholds[Markdown::num($value)][] = $label;
-        }
-        if ($ceiling !== null) {
-            $thresholds[Markdown::num((float) $ceiling['ready_above_percent'])][] = "{$ceiling['version']} adopted";
+        foreach ($watches as $watch) {
+            foreach (['ready' => $watch->ready, 'warn' => $watch->warn] as $kind => $value) {
+                $thresholds[Markdown::num($value)][] = $watch->version . ' ' . strtolower(Rules::LABELS[$watch->states[$kind]]);
+            }
         }
         ksort($thresholds, SORT_NUMERIC);
 
